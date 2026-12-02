@@ -6,7 +6,7 @@ function App() {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    fetch('http://127.0.0.1:8000/api/')
+    fetch('https://bithack-backend-o6py.onrender.com/api/')
       .then(response => {
         if (!response.ok) {
           throw new Error('API request failed')
