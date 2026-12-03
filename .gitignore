@@ -22,3 +22,12 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+
+# Private uploaded files
+backend/private_media/
+
+# M3 local test files
+/backend/original.pdf
+/backend/anonymous.pdf
+/backend/original_old/
+/backend/anonymous_old/

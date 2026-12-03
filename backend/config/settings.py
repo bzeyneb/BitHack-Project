@@ -126,15 +126,34 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-# Static files
+
+# ==========================================
+# STATIC FILES
+# ==========================================
+
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+
+# ==========================================
+# PRIVATE MEDIA FILES
+# ==========================================
+
+MEDIA_ROOT = BASE_DIR / "private_media"
+
 STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {
+            "location": MEDIA_ROOT,
+        },
+    },
+
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
 }
+
 
 # CORS
 CORS_ALLOWED_ORIGINS = [
