@@ -8,4 +8,5 @@ urlpatterns = [
     path("registrations/<uuid:reference>/receipt/", views.receipt),
     path("registrations/<uuid:reference>/verify/", views.verify),
     path("registrations/<uuid:reference>/badge/", views.badge),
+    path("registrations/<uuid:reference>/check-in/", views.check_in),
 ]

@@ -18,6 +18,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 import qrcode
 from reportlab.lib.utils import ImageReader
+from django.contrib.auth import get_user_model
+from documents.models import Attendance, Document
 
 
 def categories(request, event_id):
@@ -278,3 +280,34 @@ def badge(request, reference):
     c.save()
     buffer.seek(0)
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
+
+
+@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+@require_POST
+def check_in(request, reference):
+    try:
+        reg = Registration.objects.get(reference=reference)
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    if reg.payment_status != Registration.PaymentStatus.PAID:
+        return JsonResponse({"error": "Paiement requis"}, status=403)
+
+    # Temporaire : le pointeur est le premier superutilisateur.
+    # Plus tard, ce sera l'utilisateur ATS connecte.
+    pointeur = get_user_model().objects.filter(is_superuser=True).first()
+    if pointeur is None:
+        return JsonResponse({"error": "Aucun utilisateur ATS"}, status=500)
+
+    attendance, created = Attendance.objects.get_or_create(
+        registration=reg, defaults={"checked_by": pointeur}
+    )
+
+    return JsonResponse(
+        {
+            "full_name": reg.full_name,
+            "category": reg.category.get_name_display(),
+            "already_checked_in": not created,
+            "checked_at": attendance.checked_at.isoformat(),
+        }
+    )
