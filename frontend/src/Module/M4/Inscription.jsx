@@ -127,15 +127,26 @@ function Inscription() {
         </p>
         <p className="reference">Référence : {reference}</p>
 
-        {paiement === 'PAID' && (
-          <a
-            className="lien-recu"
-            href={`${API}/api/payments/registrations/${reference}/receipt/`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Télécharger le reçu (PDF)
-          </a>
+                {paiement === 'PAID' && (
+          <>
+            <a
+              className="lien-recu"
+              href={`${API}/api/payments/registrations/${reference}/receipt/`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Télécharger le reçu (PDF)
+            </a>
+            <a
+              className="lien-recu"
+              href={`${API}/api/payments/registrations/${reference}/badge/`}
+              target="_blank"
+              rel="noreferrer"
+              style={{ background: '#1f3a5f' }}
+            >
+              Télécharger le badge (PDF)
+            </a>
+          </>
         )}
 
         {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
