@@ -1,42 +1,78 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import './Inscription.css'
 
-const TARIFS = {
-  presentateur: 5000,
-  auditeur: 3000,
-  etudiant: 1500,
-}
+const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
+const EVENT_ID = 1
 
-const LABELS = {
-  presentateur: 'Présentateur',
-  auditeur: 'Auditeur',
-  etudiant: 'Étudiant',
-}
 
 function Inscription() {
-  const [categorie, setCategorie] = useState('auditeur')
+  const [categories, setCategories] = useState([])
+  const [categorieId, setCategorieId] = useState('')
   const [nom, setNom] = useState('')
   const [email, setEmail] = useState('')
   const [envoye, setEnvoye] = useState(false)
+  const [erreur, setErreur] = useState(null)
+  const [reference, setReference] = useState(null)
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  useEffect(() => {
+    fetch(`${API}/api/payments/events/${EVENT_ID}/categories/`)
+      .then((r) => {
+        if (!r.ok) throw new Error('Impossible de charger les catégories')
+        return r.json()
+      })
+      .then((data) => {
+        setCategories(data)
+        if (data.length > 0) setCategorieId(String(data[0].id))
+      })
+      .catch((e) => setErreur(e.message))
+  }, [])
+
+  const categorie = categories.find((c) => String(c.id) === categorieId)
+
+  const handleSubmit = async (e) => {
+  e.preventDefault()
+  setErreur(null)
+  try {
+    const r = await fetch(`${API}/api/payments/events/${EVENT_ID}/register/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        full_name: nom,
+        email: email,
+        category_id: Number(categorieId),
+      }),
+    })
+    const data = await r.json()
+    if (!r.ok) {
+      setErreur(data.error || "Erreur d'inscription")
+      return
+    }
+    setReference(data.reference)
     setEnvoye(true)
+  } catch {
+    setErreur('Serveur injoignable')
   }
+}
+
+  if (categories.length === 0 && !erreur) return <p>Chargement...</p>
+  if (categories.length === 0 && erreur) return <p>Erreur : {erreur}</p>
+ 
 
   if (envoye) {
     return (
       <div>
         <h2>Inscription enregistrée</h2>
         <p>
-          {nom}, catégorie {LABELS[categorie]} : {TARIFS[categorie]} DA
+          {nom}, catégorie {categorie.label} : {categorie.price} DA
         </p>
         <p>Statut : en attente de paiement</p>
+        <p>Référence : {reference}</p>
       </div>
     )
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form className="inscription" onSubmit={handleSubmit}>
       <h2>Inscription</h2>
 
       <label htmlFor="nom">Nom complet</label>
@@ -46,13 +82,14 @@ function Inscription() {
       <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
 
       <label htmlFor="categorie">Catégorie</label>
-      <select id="categorie" value={categorie} onChange={(e) => setCategorie(e.target.value)}>
-        {Object.keys(TARIFS).map((c) => (
-          <option key={c} value={c}>{LABELS[c]}</option>
+      <select id="categorie" value={categorieId} onChange={(e) => setCategorieId(e.target.value)}>
+        {categories.map((c) => (
+          <option key={c.id} value={c.id}>{c.label}</option>
         ))}
       </select>
 
-      <p>Tarif : <strong>{TARIFS[categorie]} DA</strong></p>
+      <p className="tarif">Tarif : <strong>{categorie.price} DA</strong></p>
+            {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 
       <button type="submit">S'inscrire</button>
     </form>
