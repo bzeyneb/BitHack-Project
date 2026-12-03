@@ -1,0 +1,384 @@
+
+from django.db import models
+from django.conf import settings
+from django.db.models import Q, F
+from django.core.validators import MinValueValidator
+from accounts.models import Institution
+
+
+# ==========================================
+# MODEL 3 : EVENT
+# ==========================================
+
+class Event(models.Model):
+
+    class EventType(models.TextChoices):
+        CONFERENCE = "CONFERENCE", "Conférence"
+        COLLOQUIUM = "COLLOQUIUM", "Colloque"
+        SEMINAR = "SEMINAR", "Séminaire"
+        WORKSHOP = "WORKSHOP", "Atelier"
+        CONGRESS = "CONGRESS", "Congrès"
+        STUDY_DAY = "STUDY_DAY", "Journée d'étude"
+        OTHER = "OTHER", "Autre"
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Brouillon"
+        PENDING_N2 = "PENDING_N2", "En attente N2"
+        PENDING_N3 = "PENDING_N3", "En attente N3"
+        PUBLISHED = "PUBLISHED", "Publié"
+        COMPLETED = "COMPLETED", "Terminé"
+        CANCELLED = "CANCELLED", "Annulé"
+
+    title = models.CharField(max_length=255)
+
+    slug = models.SlugField(
+        max_length=280,
+        unique=True
+    )
+
+    event_type = models.CharField(
+        max_length=20,
+        choices=EventType.choices
+    )
+
+    organizer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="organized_events"
+    )
+
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.PROTECT,
+        related_name="events"
+    )
+
+    description = models.TextField(blank=True)
+
+    objectives = models.TextField(blank=True)
+
+    location = models.CharField(
+        max_length=255,
+        blank=True
+    )
+
+    start_date = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    end_date = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    estimated_budget = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)]
+    )
+
+    approved_budget = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)]
+    )
+
+    budget_code = models.CharField(
+        max_length=100,
+        blank=True,
+        default=""
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        db_index=True
+    )
+
+    submission_start = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    submission_deadline = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    review_deadline = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    notification_date = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    submission_instructions = models.TextField(
+        blank=True
+    )
+
+    reviewers_per_paper = models.PositiveIntegerField(
+        default=2,
+        validators=[MinValueValidator(1)]
+    )
+
+    review_criteria = models.JSONField(
+        default=list,
+        blank=True
+    )
+
+    published_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_date__gte=F("start_date")),
+                name="event_valid_dates"
+            ),
+            models.CheckConstraint(
+                condition=Q(estimated_budget__gte=0),
+                name="event_positive_estimated_budget"
+            ),
+            models.CheckConstraint(
+                condition=Q(approved_budget__gte=0),
+                name="event_positive_approved_budget"
+            ),
+            models.CheckConstraint(
+                condition=Q(reviewers_per_paper__gte=1),
+                name="event_minimum_reviewers"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    submission_deadline__gte=F("submission_start")
+                ),
+                name="event_valid_submission_dates"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    review_deadline__gte=F("submission_deadline")
+                ),
+                name="event_valid_review_deadline"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    notification_date__gte=F("review_deadline")
+                ),
+                name="event_valid_notification_date"
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+# ==========================================
+# MODEL 4 : VALIDATION
+# ==========================================
+
+class Validation(models.Model):
+
+    class Level(models.TextChoices):
+        N2 = "N2", "Faculté"
+        N3 = "N3", "Rectorat"
+
+    class Decision(models.TextChoices):
+        APPROVED = "APPROVED", "Approuvé"
+        REJECTED = "REJECTED", "Refusé"
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="validations"
+    )
+
+    validator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="event_validations"
+    )
+
+    level = models.CharField(
+        max_length=2,
+        choices=Level.choices
+    )
+
+    decision = models.CharField(
+        max_length=10,
+        choices=Decision.choices
+    )
+
+    comment = models.TextField(blank=True)
+
+    allocated_resources = models.TextField(
+        blank=True
+    )
+
+    allocated_budget = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)]
+    )
+
+    budget_code = models.CharField(
+        max_length=100,
+        blank=True,
+        default=""
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(decision="APPROVED") |
+                    (
+                        Q(decision="REJECTED") &
+                        ~Q(comment="")
+                    )
+                ),
+                name="validation_rejection_requires_comment"
+            ),
+            models.CheckConstraint(
+                condition=Q(allocated_budget__gte=0),
+                name="validation_positive_budget"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.event.title} - {self.level} - {self.decision}"
+
+
+# ==========================================
+# MODEL 5 : COMMITTEE MEMBER
+# ==========================================
+
+class CommitteeMember(models.Model):
+
+    class Role(models.TextChoices):
+        PRESIDENT = "PRESIDENT", "Président"
+        REVIEWER = "REVIEWER", "Évaluateur"
+
+    class InvitationStatus(models.TextChoices):
+        PENDING = "PENDING", "En attente"
+        ACCEPTED = "ACCEPTED", "Acceptée"
+        DECLINED = "DECLINED", "Refusée"
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="committee_members"
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="committee_memberships"
+    )
+
+    affiliation = models.ForeignKey(
+        Institution,
+        on_delete=models.PROTECT,
+        related_name="committee_members"
+    )
+
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+        default=Role.REVIEWER
+    )
+
+    expertise = models.TextField(
+        blank=True
+    )
+
+    invitation_status = models.CharField(
+        max_length=10,
+        choices=InvitationStatus.choices,
+        default=InvitationStatus.PENDING
+    )
+
+    invited_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    accepted_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "user"],
+                name="unique_event_committee_member"
+            ),
+            models.UniqueConstraint(
+                fields=["event"],
+                condition=Q(role="PRESIDENT"),
+                name="unique_event_president"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.role}"
+
+
+# ==========================================
+# MODEL 6 : THEME
+# ==========================================
+
+class Theme(models.Model):
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="themes"
+    )
+
+    name = models.CharField(
+        max_length=255
+    )
+
+    description = models.TextField(
+        blank=True
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "name"],
+                name="unique_event_theme"
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
