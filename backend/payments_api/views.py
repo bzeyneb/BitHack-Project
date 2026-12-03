@@ -10,6 +10,13 @@ from django.db import IntegrityError
 from registrations.models import RegistrationCategory, Registration, Payment
 from django.utils import timezone
 
+import io
+
+from django.http import HttpResponse
+from reportlab.pdfgen import canvas
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+
 
 def categories(request, event_id):
     items = RegistrationCategory.objects.filter(
@@ -108,3 +115,61 @@ def pay(request, reference):
             "payment_status": reg.payment_status,
         }
     )
+
+
+def receipt(request, reference):
+    try:
+        reg = Registration.objects.get(reference=reference)
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    payment = reg.payments.filter(status=Payment.Status.SUCCESS).first()
+    if payment is None:
+        return JsonResponse({"error": "Aucun paiement reussi"}, status=404)
+
+    width, height = A4
+    buffer = io.BytesIO()
+    c = canvas.Canvas(buffer, pagesize=A4)
+
+    # Bandeau de titre
+    c.setFillColor(colors.HexColor("#1a6103"))
+    c.rect(0, height - 110, width, 110, fill=1, stroke=0)
+    c.setFillColor(colors.white)
+    c.setFont("Helvetica-Bold", 24)
+    c.drawString(50, height - 60, "RECU DE PAIEMENT")
+    c.setFont("Helvetica", 12)
+    c.drawString(50, height - 85, reg.event.title)
+
+    # Cadre des informations
+    c.setStrokeColor(colors.HexColor("#c9ced6"))
+    c.roundRect(50, height - 420, width - 100, 270, 10, fill=0, stroke=1)
+
+    lignes = [
+        ("Evenement", reg.event.title),
+        ("Participant", reg.full_name),
+        ("Email", reg.email),
+        ("Categorie", reg.category.get_name_display()),
+        ("Montant", f"{payment.amount} DA"),
+        ("Date", f"{payment.confirmed_at:%d/%m/%Y %H:%M}"),
+        ("Transaction", str(payment.transaction_ref)),
+    ]
+    y = height - 185
+    for label, valeur in lignes:
+        c.setFillColor(colors.HexColor("#6b7280"))
+        c.setFont("Helvetica", 10)
+        c.drawString(70, y, label.upper())
+        c.setFillColor(colors.black)
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(70, y - 16, valeur)
+        y -= 36
+
+    # Statut
+    c.setFillColor(colors.HexColor("#16a34a"))
+    c.roundRect(50, height - 485, 90, 30, 8, fill=1, stroke=0)
+    c.setFillColor(colors.white)
+    c.setFont("Helvetica-Bold", 13)
+    c.drawCentredString(95, height - 475, "PAYÉ")
+
+    c.save()
+    buffer.seek(0)
+    return HttpResponse(buffer.getvalue(), content_type="application/pdf")
