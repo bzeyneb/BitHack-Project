@@ -7,7 +7,8 @@ from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from registrations.models import RegistrationCategory, Registration
+from registrations.models import RegistrationCategory, Registration, Payment
+from django.utils import timezone
 
 
 def categories(request, event_id):
@@ -66,4 +67,44 @@ def register(request, event_id):
             "payment_status": reg.payment_status,
         },
         status=201,
+    )
+
+
+@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+@require_POST
+def pay(request, reference):
+    try:
+        body = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON invalide"}, status=400)
+
+    try:
+        reg = Registration.objects.get(reference=reference)
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    if reg.payment_status == Registration.PaymentStatus.PAID:
+        return JsonResponse({"error": "Deja paye"}, status=409)
+
+    # Simulation : "fail" force un echec, sinon succes
+    succes = body.get("outcome", "success") != "fail"
+
+    payment = Payment.objects.create(registration=reg, amount=reg.amount)
+    if succes:
+        payment.status = Payment.Status.SUCCESS
+        payment.confirmed_at = timezone.now()
+        reg.payment_status = Registration.PaymentStatus.PAID
+    else:
+        payment.status = Payment.Status.FAILED
+        payment.failure_reason = "Paiement refuse (simulation)"
+        reg.payment_status = Registration.PaymentStatus.FAILED
+    payment.save()
+    reg.save()
+
+    return JsonResponse(
+        {
+            "transaction_ref": str(payment.transaction_ref),
+            "status": payment.status,
+            "payment_status": reg.payment_status,
+        }
     )
