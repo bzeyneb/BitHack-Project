@@ -16,6 +16,8 @@ from django.http import HttpResponse
 from reportlab.pdfgen import canvas
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
+import qrcode
+from reportlab.lib.utils import ImageReader
 
 
 def categories(request, event_id):
@@ -190,3 +192,89 @@ def verify(request, reference):
             "payment_status": reg.payment_status,
         }
     )
+
+
+def badge(request, reference):
+    try:
+        reg = Registration.objects.get(reference=reference)
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    if reg.payment_status != Registration.PaymentStatus.PAID:
+        return JsonResponse({"error": "Paiement requis"}, status=403)
+
+    url = request.build_absolute_uri(
+        f"/api/payments/registrations/{reg.reference}/verify/"
+    )
+    qr_img = qrcode.make(url, border=1)
+    qr_buffer = io.BytesIO()
+    qr_img.save(qr_buffer, format="PNG")
+    qr_buffer.seek(0)
+
+    W, H = 297, 420
+    buffer = io.BytesIO()
+    c = canvas.Canvas(buffer, pagesize=(W, H))
+
+    beige = colors.HexColor("#f3ead9")
+    beige_fonce = colors.HexColor("#f3ead9")
+    marine = colors.HexColor("#1f3a5f")
+    bleu = colors.HexColor("#3b6ea5")
+
+    # Fond marine
+    c.setFillColor(marine)
+    c.rect(0, 0, W, H, fill=1, stroke=0)
+
+    # Bandeau beige en haut
+    c.setFillColor(beige)
+    c.rect(0, H - 120, W, 120, fill=1, stroke=0)
+
+    # Fente du cordon
+    c.setFillColor(marine)
+    c.roundRect(W / 2 - 30, H - 26, 60, 10, 5, fill=1, stroke=0)
+
+    # Titre de l'evenement
+    c.setFillColor(marine)
+    c.setFont("Helvetica-Bold", 17)
+    c.drawCentredString(W / 2, H - 70, reg.event.title[:26])
+    c.setFillColor(bleu)
+    c.setFont("Helvetica", 10)
+    c.drawCentredString(W / 2, H - 92, "MANIFESTATION SCIENTIFIQUE")
+
+    # Nom du participant
+    c.setFillColor(beige)
+    c.setFont("Helvetica-Bold", 25)
+    c.drawCentredString(W / 2, H - 165, reg.full_name[:20])
+    c.setFillColor(beige_fonce)
+    c.setFont("Helvetica", 11)
+    c.drawCentredString(W / 2, H - 185, reg.email[:36])
+
+    # Trait decoratif
+    c.setStrokeColor(beige_fonce)
+    c.setLineWidth(2)
+    c.line(W / 2 - 25, H - 198, W / 2 + 25, H - 198)
+
+    # Role : rectangle ajuste au texte
+    role = reg.category.get_name_display().upper()
+    c.setFont("Helvetica-Bold", 16)
+    largeur_texte = c.stringWidth(role, "Helvetica-Bold", 16)
+    rect_w = largeur_texte + 40
+    c.setFillColor(beige_fonce)
+    c.roundRect((W - rect_w) / 2, H - 250, rect_w, 34, 6, fill=1, stroke=0)
+    c.setFillColor(marine)
+    c.drawCentredString(W / 2, H - 238, role)
+
+    # QR Code encadre (plus bas, sans chevauchement)
+    c.setFillColor(colors.white)
+    c.setStrokeColor(beige_fonce)
+    c.setLineWidth(3)
+    c.roundRect((W - 110) / 2, 45, 110, 110, 8, fill=1, stroke=1)
+    c.drawImage(ImageReader(qr_buffer), (W - 98) / 2, 51, width=98, height=98)
+
+    c.setFillColor(beige_fonce)
+    c.setFont("Helvetica", 8)
+    c.drawCentredString(
+        W / 2, 25, "Scanner le QR Code pour verifier l'inscription")
+
+    c.save()
+    buffer.seek(0)
+    return HttpResponse(buffer.getvalue(), content_type="application/pdf")
