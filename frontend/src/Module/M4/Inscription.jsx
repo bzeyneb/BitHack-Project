@@ -84,6 +84,23 @@ function Inscription() {
       setErreur('Numéro de carte invalide (16 chiffres)')
       return
     }
+        const m = expiration.match(/^(\d{2})\/(\d{2})$/)
+    if (!m) {
+      setErreur("Expiration invalide (format MM/AA)")
+      return
+    }
+    const mois = Number(m[1])
+    const annee = 2000 + Number(m[2])
+    const maintenant = new Date()
+    const finDuMois = new Date(annee, mois, 0, 23, 59, 59)
+    if (mois < 1 || mois > 12 || finDuMois < maintenant) {
+      setErreur('Carte expirée ou date invalide')
+      return
+    }
+        if (!/^\d{3,4}$/.test(cvv)) {
+      setErreur('Code CVV invalide (3 ou 4 chiffres)')
+      return
+    }
     // Carte de test refusée : 4000 0000 0000 0002
     payer(numero === '4000000000000002' ? 'fail' : 'success')
   }
@@ -141,7 +158,13 @@ function Inscription() {
               required
               placeholder="MM/AA"
               value={expiration}
-              onChange={(e) => setExpiration(e.target.value)}
+                            maxLength={5}
+              onChange={(e) => {
+                const chiffres = e.target.value.replace(/\D/g, '').slice(0, 4)
+                setExpiration(
+                  chiffres.length > 2 ? `${chiffres.slice(0, 2)}/${chiffres.slice(2)}` : chiffres
+                )
+              }}
             />
 
             <label htmlFor="cvv">Code (CVV)</label>
