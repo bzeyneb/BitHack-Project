@@ -6,4 +6,5 @@ urlpatterns = [
     path("events/<int:event_id>/register/", views.register),
     path("registrations/<uuid:reference>/pay/", views.pay),
     path("registrations/<uuid:reference>/receipt/", views.receipt),
+    path("registrations/<uuid:reference>/verify/", views.verify),
 ]

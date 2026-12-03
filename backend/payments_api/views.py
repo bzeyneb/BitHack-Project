@@ -173,3 +173,20 @@ def receipt(request, reference):
     c.save()
     buffer.seek(0)
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
+
+
+def verify(request, reference):
+    try:
+        reg = Registration.objects.get(reference=reference)
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"valid": False}, status=404)
+
+    return JsonResponse(
+        {
+            "valid": reg.payment_status == Registration.PaymentStatus.PAID,
+            "full_name": reg.full_name,
+            "category": reg.category.get_name_display(),
+            "event": reg.event.title,
+            "payment_status": reg.payment_status,
+        }
+    )
