@@ -311,3 +311,108 @@ def check_in(request, reference):
             "checked_at": attendance.checked_at.isoformat(),
         }
     )
+
+
+def verify_certificate(request, code):
+    try:
+        doc = Document.objects.select_related("registration__event").get(
+            verification_code=code,
+            document_type=Document.DocumentType.CERTIFICATE,
+        )
+    except (Document.DoesNotExist, ValueError):
+        return JsonResponse({"valid": False}, status=404)
+
+    reg = doc.registration
+    return JsonResponse(
+        {
+            "valid": not doc.is_revoked,
+            "full_name": reg.full_name,
+            "event": reg.event.title,
+            "issued_at": doc.generated_at.isoformat(),
+        }
+    )
+
+
+def certificate(request, reference):
+    from pathlib import Path
+
+    try:
+        reg = Registration.objects.get(reference=reference)
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    if not Attendance.objects.filter(registration=reg).exists():
+        return JsonResponse({"error": "Presence non confirmee"}, status=403)
+
+    doc, _ = Document.objects.get_or_create(
+        registration=reg,
+        document_type=Document.DocumentType.CERTIFICATE,
+    )
+    if doc.is_revoked:
+        return JsonResponse({"error": "Attestation revoquee"}, status=403)
+
+    url = request.build_absolute_uri(
+        f"/api/payments/certificates/{doc.verification_code}/verify/"
+    )
+    qr_img = qrcode.make(url, border=1)
+    qr_buffer = io.BytesIO()
+    qr_img.save(qr_buffer, format="PNG")
+    qr_buffer.seek(0)
+
+    W, H = A4[1], A4[0]  # A4 paysage
+    buffer = io.BytesIO()
+    c = canvas.Canvas(buffer, pagesize=(W, H))
+
+    marine = colors.HexColor("#1f3a5f")
+    bleu = colors.HexColor("#3b6ea5")
+
+    # Fond et cadre : image Canva (sinon fond beige de secours)
+    fond = Path(__file__).resolve().parent / "assets" / "fond_attestation.png"
+    if fond.exists():
+        c.drawImage(str(fond), 0, 0, width=W, height=H)
+    else:
+        c.setFillColor(colors.HexColor("#f3ead9"))
+        c.rect(0, 0, W, H, fill=1, stroke=0)
+
+    # Titre
+    c.setFillColor(marine)
+    c.setFont("Helvetica-Bold", 34)
+    c.drawCentredString(W / 2, H - 140, "ATTESTATION DE PARTICIPATION")
+
+    c.setFillColor(bleu)
+    c.setFont("Helvetica", 14)
+    c.drawCentredString(W / 2, H - 190, "Il est certifie que")
+
+    # Nom
+    c.setFillColor(marine)
+    c.setFont("Helvetica-Bold", 30)
+    c.drawCentredString(W / 2, H - 245, reg.full_name[:40])
+
+    c.setFillColor(bleu)
+    c.setFont("Helvetica", 14)
+    c.drawCentredString(
+        W / 2, H - 290,
+        f"a participe en qualite de {reg.category.get_name_display().lower()} a"
+    )
+
+    # Evenement
+    c.setFillColor(marine)
+    c.setFont("Helvetica-Bold", 22)
+    c.drawCentredString(W / 2, H - 330, reg.event.title[:50])
+
+    # Date de delivrance
+    c.setFillColor(bleu)
+    c.setFont("Helvetica", 11)
+    c.drawString(140, 80, f"Delivree le {doc.generated_at:%d/%m/%Y}")
+
+    # QR Code de verification
+    c.setFillColor(colors.white)
+    c.roundRect(W - 180, 62, 100, 100, 6, fill=1, stroke=0)
+    c.drawImage(ImageReader(qr_buffer), W - 175, 67, width=90, height=90)
+    c.setFillColor(marine)
+    c.setFont("Helvetica", 8)
+    c.drawCentredString(W - 130, 50, "Verifier l'authenticite")
+
+    c.save()
+    buffer.seek(0)
+    return HttpResponse(buffer.getvalue(), content_type="application/pdf")
