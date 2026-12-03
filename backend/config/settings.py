@@ -30,17 +30,29 @@ ALLOWED_HOSTS = [
 
 # Applications
 INSTALLED_APPS = [
+    # Django applications
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+
+    # Third-party applications
     "rest_framework",
     "corsheaders",
-    "api",
-]
 
+    # Existing application
+    "api",
+
+    # BitHack applications
+    "accounts",
+    "events",
+    "submissions",
+    "registrations",
+    "documents",
+    "core",
+]
 # Middleware
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
