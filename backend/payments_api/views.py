@@ -14,7 +14,7 @@ from django.db import IntegrityError
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
@@ -22,12 +22,14 @@ from reportlab.pdfgen import canvas
 
 from documents.models import Attendance, Document
 from registrations.models import RegistrationCategory, Registration, Payment
-from .models import EventATS
+from .models import EventATS, EventConfig, RegistrationInfo
 import hashlib
 import hmac
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+
+from events.models import Event
 
 
 # ---------------------------------------------------------------
@@ -92,6 +94,7 @@ def register(request, event_id):
     full_name = str(body.get("full_name", "")).strip()
     email = str(body.get("email", "")).strip().lower()
     category_id = body.get("category_id")
+    mode = body.get("mode", RegistrationInfo.Mode.ONSITE)
 
     if not full_name:
         return JsonResponse({"error": "Nom obligatoire"}, status=400)
@@ -99,6 +102,14 @@ def register(request, event_id):
         validate_email(email)
     except ValidationError:
         return JsonResponse({"error": "Email invalide"}, status=400)
+    if mode not in RegistrationInfo.Mode.values:
+        return JsonResponse({"error": "Mode invalide"}, status=400)
+    # RG-12 : consentement explicite (loi 18-07)
+    if body.get("consent") is not True:
+        return JsonResponse(
+            {"error": "Le consentement au traitement des donnees est obligatoire"},
+            status=400,
+        )
 
     try:
         category = RegistrationCategory.objects.get(
@@ -107,15 +118,39 @@ def register(request, event_id):
     except (RegistrationCategory.DoesNotExist, ValueError, TypeError):
         return JsonResponse({"error": "Categorie invalide"}, status=400)
 
-    # Le prix vient de la base, jamais du client
     try:
-        reg = Registration.objects.create(
-            event_id=event_id,
-            full_name=full_name,
-            email=email,
-            category=category,
-            amount=category.price,
-        )
+        with transaction.atomic():
+            # RG-10 : capacite maximale en presentiel (verrou contre les inscriptions simultanees)
+            config = EventConfig.objects.select_for_update().filter(
+                event_id=event_id
+            ).first()
+            if (
+                config
+                and config.capacity_onsite is not None
+                and mode == RegistrationInfo.Mode.ONSITE
+            ):
+                occupees = (
+                    Registration.objects.filter(event_id=event_id)
+                    .exclude(info__mode=RegistrationInfo.Mode.ONLINE)
+                    .count()
+                )
+                if occupees >= config.capacity_onsite:
+                    return JsonResponse(
+                        {"error": "Inscriptions en presentiel closes : capacite atteinte"},
+                        status=409,
+                    )
+
+            # Le prix vient de la base, jamais du client
+            reg = Registration.objects.create(
+                event_id=event_id,
+                full_name=full_name,
+                email=email,
+                category=category,
+                amount=category.price,
+            )
+            RegistrationInfo.objects.create(
+                registration=reg, mode=mode, consent_at=timezone.now()
+            )
     except IntegrityError:
         return JsonResponse({"error": "Cet email est deja inscrit"}, status=409)
 
@@ -124,6 +159,7 @@ def register(request, event_id):
             "reference": str(reg.reference),
             "amount": str(reg.amount),
             "payment_status": reg.payment_status,
+            "mode": mode,
         },
         status=201,
     )
@@ -577,6 +613,63 @@ def ats_registrations(request, event_id):
         "present": sum(1 for x in rows if x["present"]),
     }
     return JsonResponse({"stats": stats, "registrations": rows})
+
+
+@require_GET
+def org_registrations(request, event_id):
+    """Consultation en lecture seule des inscrits (matrice des droits du CDC).
+
+    - organisateur de l'evenement (groupes A2 ou N4) : ses propres evenements ;
+    - N1, N2, N3 : lecture seule.
+    """
+    user = request.user
+    if not user.is_authenticated or not user.is_active:
+        return JsonResponse({"error": "Authentification requise"}, status=401)
+
+    roles = set(user.groups.values_list("name", flat=True))
+    if not roles & {"A2", "N4", "N1", "N2", "N3"}:
+        return JsonResponse({"error": "Acces refuse"}, status=403)
+
+    evenement = Event.objects.filter(pk=event_id).first()
+    if evenement is None:
+        return JsonResponse({"error": "Evenement introuvable"}, status=404)
+
+    lecture_seule = bool(roles & {"N1", "N2", "N3"})
+    if not lecture_seule and evenement.organizer_id != user.id:
+        return JsonResponse(
+            {"error": "Vous n'etes pas l'organisateur de cet evenement"}, status=403
+        )
+
+    regs = (
+        Registration.objects.filter(event_id=event_id)
+        .select_related("category")
+        .order_by("full_name")
+    )
+    presents = set(
+        Attendance.objects.filter(registration__event_id=event_id).values_list(
+            "registration_id", flat=True
+        )
+    )
+    rows = [
+        {
+            "full_name": r.full_name,
+            "email": r.email,
+            "category": r.category.get_name_display(),
+            "payment_status": r.payment_status,
+            "present": r.pk in presents,
+        }
+        for r in regs
+    ]
+    stats = {
+        "registered": len(rows),
+        "paid": sum(
+            1 for r in regs if r.payment_status == Registration.PaymentStatus.PAID
+        ),
+        "present": sum(1 for x in rows if x["present"]),
+    }
+    return JsonResponse(
+        {"event": evenement.title, "stats": stats, "registrations": rows}
+    )
 
 
 def _cellule_csv(valeur):

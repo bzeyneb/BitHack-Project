@@ -14,7 +14,7 @@ from documents.models import Attendance
 from events.models import Event
 from registrations.models import Payment, Registration, RegistrationCategory
 
-from .models import EventATS
+from .models import EventATS, EventConfig
 import hashlib
 import hmac
 
@@ -95,8 +95,12 @@ class InscriptionEtPaiementTests(BaseTest):
     def test_inscription_cree_une_inscription_en_attente(self):
         r = self.post_json(
             f"/api/payments/events/{self.evenement.id}/register/",
-            {"full_name": "Nom Test", "email": "x@test.dz",
-                "category_id": self.categorie.id},
+            {
+                "full_name": "Nom Test",
+                "email": "x@test.dz",
+                "category_id": self.categorie.id,
+                "consent": True,
+            },
         )
         self.assertIn(r.status_code, (200, 201))
         reg = Registration.objects.get(email="x@test.dz")
@@ -108,8 +112,12 @@ class InscriptionEtPaiementTests(BaseTest):
         self.inscrire(email="dup@test.dz")
         r = self.post_json(
             f"/api/payments/events/{self.evenement.id}/register/",
-            {"full_name": "Autre", "email": "DUP@test.dz",
-                "category_id": self.categorie.id},
+            {
+                "full_name": "Autre",
+                "email": "DUP@test.dz",
+                "category_id": self.categorie.id,
+                "consent": True,
+            },
         )
         self.assertEqual(r.status_code, 409)
 
@@ -332,3 +340,130 @@ class WebhookTests(BaseTest):
         self.envoyer({"transaction_ref": ref, "status": "SUCCESS"})
         reg.refresh_from_db()
         self.assertEqual(reg.payment_status, Registration.PaymentStatus.PAID)
+
+
+class ConsultationOrganisateurTests(BaseTest):
+    def url(self, evenement=None):
+        evenement = evenement or self.evenement
+        return f"/api/payments/org/events/{evenement.id}/registrations/"
+
+    def utilisateur(self, nom, groupe):
+        u = User.objects.create_user(nom, password=MOT_DE_PASSE)
+        g, _ = Group.objects.get_or_create(name=groupe)
+        u.groups.add(g)
+        return u
+
+    def test_sans_session_401(self):
+        self.assertEqual(self.client.get(self.url()).status_code, 401)
+
+    def test_utilisateur_sans_role_403(self):
+        self.client.force_login(self.utilisateur("etudiant", "A1"))
+        self.assertEqual(self.client.get(self.url()).status_code, 403)
+
+    def test_organisateur_voit_ses_inscrits(self):
+        self.inscrire(statut=Registration.PaymentStatus.PAID)
+        g, _ = Group.objects.get_or_create(name="A2")
+        self.organisateur.groups.add(g)
+        self.client.force_login(self.organisateur)
+
+        r = self.client.get(self.url())
+        self.assertEqual(r.status_code, 200)
+        donnees = r.json()
+        self.assertEqual(donnees["stats"]["registered"], 1)
+        self.assertEqual(donnees["stats"]["paid"], 1)
+        # la reference donne acces au recu et au badge : elle n'est pas exposee
+        self.assertNotIn("reference", donnees["registrations"][0])
+
+    def test_organisateur_d_un_autre_evenement_403(self):
+        autre = self.utilisateur("organisateur2", "A2")
+        self.client.force_login(autre)
+        self.assertEqual(self.client.get(self.url()).status_code, 403)
+
+    def test_directeur_labo_n4_proprietaire_autorise(self):
+        g, _ = Group.objects.get_or_create(name="N4")
+        self.organisateur.groups.add(g)
+        self.client.force_login(self.organisateur)
+        self.assertEqual(self.client.get(self.url()).status_code, 200)
+
+    def test_niveaux_n1_a_n3_en_lecture_seule(self):
+        for nom, groupe in (("n1", "N1"), ("n2", "N2"), ("n3", "N3")):
+            self.client.force_login(self.utilisateur(nom, groupe))
+            self.assertEqual(self.client.get(self.url()).status_code, 200)
+
+    def test_methode_post_refusee(self):
+        self.client.force_login(self.utilisateur("n2", "N2"))
+        self.assertEqual(self.client.post(self.url()).status_code, 405)
+
+    def test_evenement_inconnu_404(self):
+        self.client.force_login(self.utilisateur("n3", "N3"))
+        r = self.client.get("/api/payments/org/events/99999/registrations/")
+        self.assertEqual(r.status_code, 404)
+
+
+class RegleInscriptionTests(BaseTest):
+    def inscrire_via_api(self, email="n@test.dz", **extra):
+        donnees = {
+            "full_name": "Nom Test",
+            "email": email,
+            "category_id": self.categorie.id,
+            "consent": True,
+        }
+        donnees.update(extra)
+        return self.post_json(
+            f"/api/payments/events/{self.evenement.id}/register/", donnees
+        )
+
+    def test_consentement_obligatoire(self):
+        r = self.inscrire_via_api(consent=False)
+        self.assertEqual(r.status_code, 400)
+        r = self.post_json(
+            f"/api/payments/events/{self.evenement.id}/register/",
+            {"full_name": "Sans", "email": "s@test.dz",
+                "category_id": self.categorie.id},
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Registration.objects.filter(
+            email="s@test.dz").exists())
+
+    def test_mode_invalide(self):
+        self.assertEqual(self.inscrire_via_api(
+            mode="TELEPATHIE").status_code, 400)
+
+    def test_consentement_et_mode_enregistres(self):
+        r = self.inscrire_via_api(email="en-ligne@test.dz", mode="ONLINE")
+        self.assertEqual(r.status_code, 201)
+        info = Registration.objects.get(email="en-ligne@test.dz").info
+        self.assertEqual(info.mode, "ONLINE")
+        self.assertIsNotNone(info.consent_at)
+        self.assertIsNotNone(info.personal_token)
+
+    def test_capacite_presentiel_atteinte(self):
+        EventConfig.objects.create(event=self.evenement, capacity_onsite=2)
+        self.assertEqual(self.inscrire_via_api(
+            email="a1@test.dz").status_code, 201)
+        self.assertEqual(self.inscrire_via_api(
+            email="a2@test.dz").status_code, 201)
+        r = self.inscrire_via_api(email="a3@test.dz")
+        self.assertEqual(r.status_code, 409)
+        self.assertFalse(Registration.objects.filter(
+            email="a3@test.dz").exists())
+
+    def test_capacite_n_empeche_pas_l_inscription_en_ligne(self):
+        EventConfig.objects.create(event=self.evenement, capacity_onsite=1)
+        self.assertEqual(self.inscrire_via_api(
+            email="p1@test.dz").status_code, 201)
+        self.assertEqual(self.inscrire_via_api(
+            email="p2@test.dz").status_code, 409)
+        r = self.inscrire_via_api(email="o1@test.dz", mode="ONLINE")
+        self.assertEqual(r.status_code, 201)
+
+    def test_inscriptions_anterieures_comptent_dans_la_capacite(self):
+        self.inscrire(email="ancienne@test.dz")  # sans RegistrationInfo
+        EventConfig.objects.create(event=self.evenement, capacity_onsite=1)
+        self.assertEqual(self.inscrire_via_api(
+            email="x1@test.dz").status_code, 409)
+
+    def test_sans_configuration_pas_de_limite(self):
+        for i in range(3):
+            r = self.inscrire_via_api(email=f"l{i}@test.dz")
+            self.assertEqual(r.status_code, 201)
