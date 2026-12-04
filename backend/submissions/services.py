@@ -8,6 +8,7 @@ from .models import ReviewAssignment
 from .matching import calculate_similarity
 from django.db import transaction
 from django.utils import timezone
+from datetime import timedelta
 from rest_framework.exceptions import (
     ValidationError,
     PermissionDenied,
@@ -60,6 +61,31 @@ def create_submission(*, user, validated_data):
             "Le thème ne correspond pas à cet événement."
         )
 
+    # RG-05: maximum 300 words
+    if len(data["abstract"].split()) > 300:
+        raise ValidationError({
+            "abstract": "Le resume est limite a 300 mots."
+        })
+
+    # RG-05: maximum 3 submissions per principal author
+    if not authors_data:
+        raise ValidationError({
+            "authors": "Au moins un auteur est obligatoire."
+        })
+
+    principal_email = authors_data[0]["email"].strip().lower()
+
+    principal_count = SubmissionAuthor.objects.filter(
+        submission__event=event,
+        author_order=1,
+        email__iexact=principal_email
+    ).count()
+
+    if principal_count >= 3:
+        raise ValidationError({
+            "authors": "Maximum 3 communications par auteur principal."
+        })
+
     data["event"] = event
 
     # Create submission
@@ -90,6 +116,18 @@ def create_submission(*, user, validated_data):
             f"Référence : {submission.reference}"
         )
     )
+
+    if event.organizer_id != user.id:
+        Notification.objects.create(
+            user=event.organizer,
+            event=event,
+            type=Notification.NotificationType.SUBMISSION,
+            title="Nouvelle communication recue",
+            message=(
+                f"Communication : {submission.title}. "
+                f"Reference : {submission.reference}."
+            )
+        )
 
     # Create audit log
     AuditLog.objects.create(
@@ -297,6 +335,8 @@ def assign_reviewers(*, submission_id, actor):
     existing = list(
         ReviewAssignment.objects.filter(
             submission=submission
+        ).exclude(
+            status=ReviewAssignment.Status.CONFLICT
         )
     )
 
@@ -305,7 +345,10 @@ def assign_reviewers(*, submission_id, actor):
     if len(existing) == required:
         return existing
 
-    if submission.status != Submission.Status.SUBMITTED:
+    if submission.status not in [
+        Submission.Status.SUBMITTED,
+        Submission.Status.UNDER_REVIEW
+    ]:
         raise ValidationError(
             "Cette soumission ne peut pas être affectée."
         )
@@ -345,7 +388,10 @@ def assign_reviewers(*, submission_id, actor):
             submission=submission,
             reviewer=reviewer,
             status=ReviewAssignment.Status.ASSIGNED,
-            deadline=event.review_deadline
+            deadline=min(
+                event.review_deadline,
+                now + timedelta(days=15)
+            )
         )
 
         assignments.append(assignment)
@@ -400,7 +446,8 @@ def submit_review(
     actor,
     scores,
     author_comment,
-    confidential_comment=""
+    confidential_comment="",
+    recommendation=None
 ):
 
     # 1. Verify authenticated and active user
@@ -557,7 +604,16 @@ def submit_review(
     }
 
     # 11. Save review
+    if (
+        recommendation is not None
+        and recommendation not in Review.Recommendation.values
+    ):
+        raise ValidationError({
+            "recommendation": "Recommandation invalide."
+        })
+
     review = Review.objects.create(
+        recommendation=recommendation,
 
         assignment=assignment,
 
@@ -581,6 +637,8 @@ def submit_review(
     # 13. Check evaluation progress
     total_assignments = ReviewAssignment.objects.filter(
         submission=submission
+    ).exclude(
+        status=ReviewAssignment.Status.CONFLICT
     ).count()
 
     completed_assignments = ReviewAssignment.objects.filter(
@@ -655,6 +713,7 @@ def submit_review(
             "assignment_id": assignment.id,
 
             "global_score": str(global_score),
+            "recommendation": review.recommendation,
 
             "completed_assignments": completed_assignments,
 
@@ -678,7 +737,8 @@ def decide_submission(
     *,
     submission_id,
     actor,
-    decision
+    decision,
+    accepted_format=None
 ):
 
     # 1. Authentication
@@ -776,6 +836,8 @@ def decide_submission(
 
         ReviewAssignment.objects.filter(
             submission=submission
+        ).exclude(
+            status=ReviewAssignment.Status.CONFLICT
         ).select_related(
             "review"
         )
@@ -815,6 +877,20 @@ def decide_submission(
     # 11. Save final decision
     previous_status = submission.status
 
+    if decision == Submission.Decision.ACCEPTED:
+        if accepted_format is None:
+            accepted_format = submission.preferred_format
+
+        if accepted_format not in Submission.PresentationFormat.values:
+            raise ValidationError({
+                "accepted_format": "Format invalide."
+            })
+    elif accepted_format is not None:
+        raise ValidationError({
+            "accepted_format": "Format reserve aux communications acceptees."
+        })
+
+    submission.accepted_format = accepted_format
     submission.decision = decision
 
     submission.status = Submission.Status.DECIDED
@@ -826,6 +902,7 @@ def decide_submission(
     submission.save(
         update_fields=[
             "decision",
+            "accepted_format",
             "status",
             "decided_by",
             "decided_at",
@@ -871,6 +948,11 @@ def decide_submission(
 
         message=(
             f"{notification_message} "
+            + (
+                f"Format retenu : {accepted_format}. "
+                if accepted_format else ""
+            )
+            + " "
             f"Communication : {submission.title}. "
             f"Référence : {submission.reference}."
         )
@@ -899,6 +981,7 @@ def decide_submission(
             "new_status": submission.status,
 
             "decision": submission.decision,
+            "accepted_format": submission.accepted_format,
 
             "completed_reviews": len(assignments),
 
@@ -913,3 +996,136 @@ def decide_submission(
 
 
 
+
+
+# ==========================================
+# V2 - DECLARE REVIEW CONFLICT
+# ==========================================
+
+@transaction.atomic
+def declare_review_conflict(*, assignment_id, actor, reason):
+
+    if not actor.is_authenticated or not actor.is_active:
+        raise PermissionDenied("Authentification obligatoire.")
+
+    reason = reason.strip()
+
+    if not reason or len(reason) > 2000:
+        raise ValidationError({
+            "reason": "Un motif valide est obligatoire (2000 caracteres maximum)."
+        })
+
+    info = ReviewAssignment.objects.filter(
+        pk=assignment_id,
+        reviewer__user=actor
+    ).values(
+        "submission_id",
+        "submission__event_id"
+    ).first()
+
+    if not info:
+        raise NotFound("Affectation introuvable.")
+
+    event = Event.objects.select_for_update().get(
+        pk=info["submission__event_id"]
+    )
+
+    submission = Submission.objects.select_for_update().get(
+        pk=info["submission_id"]
+    )
+
+    assignment = ReviewAssignment.objects.select_for_update().get(
+        pk=assignment_id,
+        submission=submission
+    )
+
+    reviewer = assignment.reviewer
+
+    if (
+        reviewer.user_id != actor.id
+        or reviewer.event_id != event.id
+        or reviewer.role != CommitteeMember.Role.REVIEWER
+        or reviewer.invitation_status != CommitteeMember.InvitationStatus.ACCEPTED
+    ):
+        raise PermissionDenied("Action non autorisee.")
+
+    if (
+        event.status != Event.Status.PUBLISHED
+        or submission.status != Submission.Status.UNDER_REVIEW
+        or assignment.status not in [
+            ReviewAssignment.Status.ASSIGNED,
+            ReviewAssignment.Status.IN_PROGRESS
+        ]
+    ):
+        raise ValidationError(
+            "Cette affectation ne permet plus de declarer un conflit."
+        )
+
+    if Review.objects.filter(assignment=assignment).exists():
+        raise ValidationError("Une evaluation existe deja.")
+
+    assignment.status = ReviewAssignment.Status.CONFLICT
+    assignment.conflict_reason = reason
+    assignment.conflict_declared_at = timezone.now()
+
+    assignment.save(update_fields=[
+        "status",
+        "conflict_reason",
+        "conflict_declared_at"
+    ])
+
+    AuditLog.objects.create(
+        actor=actor,
+        event=event,
+        action=AuditLog.Action.UPDATE,
+        target_type="ReviewAssignment",
+        target_id=str(assignment.id),
+        details={
+            "operation": "DECLARE_CONFLICT",
+            "submission_id": submission.id,
+            "reason": reason
+        }
+    )
+
+    president = CommitteeMember.objects.filter(
+        event=event,
+        role=CommitteeMember.Role.PRESIDENT,
+        invitation_status=CommitteeMember.InvitationStatus.ACCEPTED,
+        user__is_active=True
+    ).first()
+
+    replaced = False
+    replacement_error = None
+
+    if president:
+        try:
+            assignments = assign_reviewers(
+                submission_id=submission.id,
+                actor=president.user
+            )
+            replaced = len(assignments) == event.reviewers_per_paper
+
+        except ValidationError as exc:
+            replacement_error = str(exc.detail)
+
+        Notification.objects.create(
+            user=president.user,
+            event=event,
+            type=Notification.NotificationType.REVIEW,
+            title="Conflit d'interet declare",
+            message=(
+                f"Communication : {submission.title}. "
+                + (
+                    "Remplacement automatique effectue."
+                    if replaced else
+                    "Remplacement en attente. Intervention requise."
+                )
+            )
+        )
+
+    return {
+        "assignment_id": assignment.id,
+        "status": assignment.status,
+        "replacement_success": replaced,
+        "replacement_error": replacement_error
+    }

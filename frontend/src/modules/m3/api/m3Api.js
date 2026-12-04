@@ -227,6 +227,8 @@ export const authorApi = {
     formData.append('title', data.title)
     formData.append('abstract', data.abstract)
     formData.append('keywords', data.keywords)
+    formData.append('language', data.language || 'FR')
+    formData.append('preferred_format', data.preferred_format || 'ORAL')
 
     formData.append(
       'authors',
@@ -271,6 +273,8 @@ export const authorApi = {
     formData.append('title', data.title)
     formData.append('abstract', data.abstract)
     formData.append('keywords', data.keywords)
+    formData.append('language', data.language || 'FR')
+    formData.append('preferred_format', data.preferred_format || 'ORAL')
     formData.append('authors', JSON.stringify(data.authors))
     formData.append('original_file', data.original_file)
     formData.append('anonymous_file', data.anonymous_file)
@@ -324,6 +328,13 @@ export const reviewerApi = {
     return request(`/reviewer/assignments/${id}/review/`, {
       method: 'POST',
       body: data,
+    })
+  },
+
+  declareConflict(id, reason) {
+    return request(`/reviewer/assignments/${id}/declare-conflict/`, {
+      method: 'POST',
+      body: { reason },
     })
   },
 
@@ -385,10 +396,16 @@ export const presidentApi = {
     })
   },
 
-  decideSubmission(id, decision) {
+  decideSubmission(id, decision, acceptedFormat = null) {
+    const body = { decision }
+
+    if (decision === 'ACCEPTED' && acceptedFormat) {
+      body.accepted_format = acceptedFormat
+    }
+
     return request(`/committee/submissions/${id}/decide/`, {
       method: 'POST',
-      body: { decision },
+      body,
     })
   },
 }

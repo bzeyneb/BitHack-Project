@@ -75,6 +75,24 @@ export default function SubmissionWizard({ event, onClose }) {
       anonymityReport?.risk_level
     )
 
+  const [language, setLanguage] = useState('')
+  const [preferredFormat, setPreferredFormat] = useState('')
+
+  const abstractWordCount = article.abstract.trim()
+    ? article.abstract.trim().split(/\s+/u).length
+    : 0
+
+  const languageLabels = {
+    FR: 'Fran\u00e7ais',
+    EN: 'English',
+    AR: '\u0627\u0644\u0639\u0631\u0628\u064a\u0629',
+  }
+
+  const formatLabels = {
+    ORAL: 'Pr\u00e9sentation orale',
+    POSTER: 'Poster scientifique',
+  }
+
   const [confirmed, setConfirmed] = useState(false)
   const [anonymized, setAnonymized] = useState(false)
 
@@ -181,6 +199,18 @@ export default function SubmissionWizard({ event, onClose }) {
     const messages = []
 
     if (currentStep === 0) {
+      if (!['FR', 'EN', 'AR'].includes(language)) {
+        messages.push('Selectionnez la langue.')
+      }
+
+      if (!['ORAL', 'POSTER'].includes(preferredFormat)) {
+        messages.push('Selectionnez le format de presentation.')
+      }
+
+      if (abstractWordCount > 300) {
+        messages.push('Le resume est limite a 300 mots.')
+      }
+
       if (!article.theme) {
         messages.push('Sélectionnez une thématique.')
       }
@@ -302,6 +332,8 @@ export default function SubmissionWizard({ event, onClose }) {
       title: article.title.trim(),
       abstract: article.abstract.trim(),
       keywords: article.keywords.trim(),
+      language,
+      preferred_format: preferredFormat,
 
       authors: authors.map((author, index) => ({
         full_name: author.full_name.trim(),
@@ -509,6 +541,14 @@ export default function SubmissionWizard({ event, onClose }) {
 
             <h3>{result.title}</h3>
 
+            <p className="m3-muted">
+              {languageLabels[result.language || language]}
+              {' - '}
+              {formatLabels[
+                result.preferred_format || preferredFormat
+              ]}
+            </p>
+
             <span className="m3-badge m3-badge-success">
               Soumission enregistrée
             </span>
@@ -710,17 +750,102 @@ export default function SubmissionWizard({ event, onClose }) {
               </label>
 
               <label className="m3-wizard-field">
+                Langue de la communication *
+
+                <select
+                  className="m3-input"
+                  value={language}
+                  required
+                  onChange={e => {
+                    resetAnonymityAnalysis()
+                    setLanguage(e.target.value)
+                  }}
+                >
+                  <option value="">Choisir la langue</option>
+
+                  {Object.entries(languageLabels).map(
+                    ([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    )
+                  )}
+                </select>
+              </label>
+
+              <label className="m3-wizard-field">
+                Format de presentation souhaite *
+
+                <select
+                  className="m3-input"
+                  value={preferredFormat}
+                  required
+                  onChange={e => {
+                    resetAnonymityAnalysis()
+                    setPreferredFormat(e.target.value)
+                  }}
+                >
+                  <option value="">Choisir le format</option>
+
+                  {Object.entries(formatLabels).map(
+                    ([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    )
+                  )}
+                </select>
+
+                <small>
+                  Le format definitif sera decide par
+                  le president du comite scientifique.
+                </small>
+              </label>
+
+              <label className="m3-wizard-field">
                 Résumé scientifique *
 
                 <textarea
                   className="m3-input"
                   rows={7}
                   value={article.abstract}
+                  dir="auto"
+                  aria-invalid={abstractWordCount > 300}
+                  aria-describedby="abstract-word-count"
                   placeholder="Contexte, objectifs, méthodologie et résultats..."
                   onChange={e =>
                     updateArticle('abstract', e.target.value)
                   }
                 />
+
+                <small
+                  id="abstract-word-count"
+                  aria-live="polite"
+                  style={{
+                    color: abstractWordCount > 300
+                      ? '#b91c1c'
+                      : 'inherit',
+                    fontWeight: 600,
+                  }}
+                >
+                  {abstractWordCount} / 300 mots
+                  {abstractWordCount > 300
+                    ? ' - Limite depassee'
+                    : ''}
+                </small>
+
+                <progress
+                  value={Math.min(abstractWordCount, 300)}
+                  max={300}
+                  aria-label="Nombre de mots"
+                  style={{ width: '100%' }}
+                />
+
+                {abstractWordCount > 300 && (
+                  <small role="alert" style={{ color: '#b91c1c' }}>
+                    Retirez {abstractWordCount - 300} mot(s).
+                  </small>
+                )}
               </label>
 
               <label className="m3-wizard-field">
@@ -745,6 +870,15 @@ export default function SubmissionWizard({ event, onClose }) {
           {step === 1 && (
             <section className="m3-wizard-section">
               <h2>Auteurs et affiliations</h2>
+
+              <div className="m3-wizard-notice">
+                <strong>Regle de soumission</strong>
+                <p>
+                  Maximum trois communications par auteur
+                  principal et par manifestation.
+                  Cette limite est controlee par le serveur.
+                </p>
+              </div>
 
               <p className="m3-muted">
                 Identifiez les auteurs de la communication.
@@ -975,10 +1109,18 @@ export default function SubmissionWizard({ event, onClose }) {
                   )?.name}
                 </strong>
 
+                <small>Langue</small>
+                <strong>{languageLabels[language]}</strong>
+
+                <small>Format souhaite</small>
+                <strong>{formatLabels[preferredFormat]}</strong>
+
                 <small>Titre</small>
                 <strong>{article.title}</strong>
 
-                <small>Résumé</small>
+                <small>
+                  Résumé ({abstractWordCount} / 300 mots)
+                </small>
                 <p>{article.abstract}</p>
 
                 <small>Mots-clés</small>
@@ -1049,19 +1191,15 @@ export default function SubmissionWizard({ event, onClose }) {
               <button
                 type="button"
                 className="m3-btn m3-btn-primary"
-                onClick={nextStep}
-              >
-              <button
-                type="button"
-                className="m3-btn m3-btn-primary"
                 disabled={
+                  submitting ||
                   analyzing ||
+                  (step === 0 && abstractWordCount > 300) ||
                   (step === 2 && !canContinueAnonymity)
                 }
                 onClick={nextStep}
               >
                 Continuer →
-              </button>
               </button>
             ) : (
               <button

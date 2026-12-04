@@ -5,6 +5,24 @@ import MatchingExplanation from '../../components/MatchingExplanation'
 import '../../styles/m3.css'
 import '../../styles/president-dashboard.css'
 
+const RECOMMENDATION_LABELS = {
+  ACCEPT_ORAL: 'Acceptation orale',
+  ACCEPT_POSTER: 'Acceptation poster',
+  MINOR_REVISION: 'R\u00e9vision mineure',
+  REJECT: 'Refus',
+}
+
+const FORMAT_LABELS = {
+  ORAL: 'Pr\u00e9sentation orale',
+  POSTER: 'Poster scientifique',
+}
+
+const LANGUAGE_LABELS = {
+  FR: 'Fran\u00e7ais',
+  EN: 'English',
+  AR: 'Arabe',
+}
+
 const DECISIONS = [
   {
     value: 'ACCEPTED',
@@ -34,6 +52,7 @@ const STATUS_COLORS = {
   ASSIGNED: 'warning',
   IN_PROGRESS: 'purple',
   COMPLETED: 'success',
+  CONFLICT: 'danger',
 }
 
 function formatDate(value) {
@@ -130,7 +149,25 @@ function ReviewCard({ assignment, index }) {
         </div>
       )}
 
-      {!review && (
+      {assignment.status === 'CONFLICT' && (
+        <div className="m3-pd-notice danger">
+          <strong>Conflit d'interet declare</strong>
+
+          <p>
+            {assignment.conflict_reason || 'Motif non disponible.'}
+          </p>
+
+          <small>
+            {formatDate(assignment.conflict_declared_at)}
+          </small>
+
+          <p>
+            Affectation retiree du processus scientifique.
+          </p>
+        </div>
+      )}
+
+      {!review && assignment.status !== 'CONFLICT' && (
         <div className="m3-pd-notice neutral">
           L'évaluation scientifique n'a pas encore
           été soumise.
@@ -152,6 +189,14 @@ function ReviewCard({ assignment, index }) {
             <span className="m3-president-badge success">
               Évaluation enregistrée
             </span>
+          </div>
+
+          <div className="m3-pd-notice purple">
+            <strong>Recommandation scientifique</strong>
+            <p>
+              {RECOMMENDATION_LABELS[review.recommendation]
+                || 'Non renseignee'}
+            </p>
           </div>
 
           <section className="m3-pd-criteria">
@@ -224,6 +269,7 @@ export default function SubmissionReviewDetail({
   const [selectedDecision, setSelectedDecision] =
     useState('')
 
+  const [acceptedFormat, setAcceptedFormat] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -271,7 +317,7 @@ export default function SubmissionReviewDetail({
   async function handleAssign() {
     if (
       actionLock.current ||
-      detail?.status !== 'SUBMITTED'
+      !needsAssignment
     ) return
 
     actionLock.current = true
@@ -303,6 +349,7 @@ export default function SubmissionReviewDetail({
       !detail?.ready_for_decision ||
       detail.decision !== 'PENDING' ||
       !selectedDecision ||
+      (selectedDecision === 'ACCEPTED' && !acceptedFormat) ||
       !confirmed
     ) return
 
@@ -315,7 +362,10 @@ export default function SubmissionReviewDetail({
       const response =
         await presidentApi.decideSubmission(
           submissionId,
-          selectedDecision
+          selectedDecision,
+          selectedDecision === 'ACCEPTED'
+            ? acceptedFormat
+            : null
         )
 
       setSuccess(
@@ -324,6 +374,7 @@ export default function SubmissionReviewDetail({
       )
 
       setSelectedDecision('')
+      setAcceptedFormat('')
       setConfirmed(false)
 
       refresh()
@@ -343,6 +394,23 @@ export default function SubmissionReviewDetail({
     detail?.ready_for_decision && !decided
 
   const assignments = detail?.assignments || []
+
+  const conflicts = assignments.filter(
+    item => item.status === 'CONFLICT'
+  )
+
+  const needsAssignment = Boolean(
+    detail &&
+    ['SUBMITTED', 'UNDER_REVIEW'].includes(detail.status) &&
+    detail.decision === 'PENDING' &&
+    detail.total_assignments < detail.required_reviews
+  )
+
+  const hasDivergence = detail?.divergence_detected === true
+
+  const scoreGap = detail?.score_gap == null
+    ? null
+    : Number(detail.score_gap)
 
   const currentDecision = DECISIONS.find(
     item => item.value === detail?.decision
@@ -489,6 +557,22 @@ export default function SubmissionReviewDetail({
                 </div>
               </div>
 
+              <div className="m3-pd-meta">
+                <div>
+                  <small>Langue</small>
+                  <strong>
+                    {LANGUAGE_LABELS[detail.language] || '-'}
+                  </strong>
+                </div>
+
+                <div>
+                  <small>Format souhaite</small>
+                  <strong>
+                    {FORMAT_LABELS[detail.preferred_format] || '-'}
+                  </strong>
+                </div>
+              </div>
+
               <h3>Résumé scientifique</h3>
 
               <p className="m3-pd-long-text">
@@ -557,7 +641,7 @@ export default function SubmissionReviewDetail({
                 </p>
               </div>
 
-              {detail.status === 'SUBMITTED' ? (
+              {needsAssignment ? (
                 <>
                   <p className="m3-muted">
                     L'attribution est soumise aux règles
@@ -591,6 +675,60 @@ export default function SubmissionReviewDetail({
                 terminée(s) sur {detail.required_reviews}.
               </p>
 
+              {conflicts.length > 0 && (
+                <div className="m3-pd-notice warning">
+                  <strong>
+                    {conflicts.length} conflit(s) declare(s)
+                  </strong>
+
+                  <p>
+                    {detail.total_assignments} affectation(s) active(s)
+                    sur {detail.required_reviews} requise(s).
+                  </p>
+
+                  <p>
+                    Les affectations retirees ne comptent pas
+                    dans la progression scientifique.
+                  </p>
+
+                  {needsAssignment && (
+                    <p>
+                      Un remplacement reste necessaire.
+                      Relancez le Matching automatique.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {detail.completed_reviews >= 2 && (
+                <div className={`m3-pd-notice ${
+                  hasDivergence ? 'warning' : 'neutral'
+                }`}>
+                  <strong>
+                    {hasDivergence
+                      ? 'Divergence scientifique detectee'
+                      : detail.recommendations_complete
+                        ? 'Recommandations concordantes'
+                        : 'Recommandations incompletes'}
+                  </strong>
+
+                  {scoreGap !== null &&
+                    Number.isFinite(scoreGap) && (
+                      <p>
+                        Ecart des scores :
+                        {' '}{scoreGap.toFixed(2)} / 100
+                      </p>
+                    )}
+
+                  {hasDivergence && (
+                    <p>
+                      Le president tranche sans solliciter
+                      une troisieme evaluation.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {assignments.length === 0 && (
                 <div className="m3-card m3-empty">
                   Aucun reviewer attribué.
@@ -623,6 +761,9 @@ export default function SubmissionReviewDetail({
                 >
                   <h3>
                     Décision : {detail.decision_label}
+                    {detail.accepted_format &&
+                      ` - ${FORMAT_LABELS[detail.accepted_format]
+                        || detail.accepted_format}`}
                   </h3>
 
                   <p>
@@ -675,6 +816,7 @@ export default function SubmissionReviewDetail({
                       }`}
                       onClick={() => {
                         setSelectedDecision(item.value)
+                        setAcceptedFormat('')
                         setConfirmed(false)
                         setActionError('')
                       }}
@@ -688,6 +830,43 @@ export default function SubmissionReviewDetail({
 
               {canDecide && selectedDecision && (
                 <>
+                  {selectedDecision === 'ACCEPTED' && (
+                    <div className="m3-pd-notice neutral">
+                      <h3>Format de presentation accepte *</h3>
+
+                      <p>
+                        Format souhaite par l'auteur :
+                        {' '}
+                        {FORMAT_LABELS[detail.preferred_format] || '-'}
+                      </p>
+
+                      <label htmlFor="accepted-format">
+                        Format definitif
+                      </label>
+
+                      <select
+                        id="accepted-format"
+                        className="m3-input"
+                        value={acceptedFormat}
+                        disabled={busy}
+                        required
+                        onChange={event => {
+                          setAcceptedFormat(event.target.value)
+                          setConfirmed(false)
+                        }}
+                      >
+                        <option value="">
+                          Choisir le format
+                        </option>
+                        <option value="ORAL">
+                          Presentation orale
+                        </option>
+                        <option value="POSTER">
+                          Poster scientifique
+                        </option>
+                      </select>
+                    </div>
+                  )}
                   <div className="m3-pd-notice warning">
                     Cette action est définitive.
                     L'auteur recevra une notification
@@ -712,7 +891,11 @@ export default function SubmissionReviewDetail({
                   <button
                     type="button"
                     className="m3-btn m3-btn-primary"
-                    disabled={!confirmed || busy}
+                    disabled={
+                      !confirmed ||
+                      busy ||
+                      (selectedDecision === 'ACCEPTED' && !acceptedFormat)
+                    }
                     onClick={handleDecision}
                   >
                     {busy

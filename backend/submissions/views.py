@@ -515,6 +515,8 @@ class CommitteeSubmissionViewSet(
 
         assignments = ReviewAssignment.objects.filter(
             submission__event=event
+        ).exclude(
+            status=ReviewAssignment.Status.CONFLICT
         )
 
         reviews = Review.objects.filter(
@@ -942,6 +944,8 @@ class ReviewerAssignmentViewSet(
 
             reviewer__event_id=F("submission__event_id")
 
+        ).exclude(
+            status=ReviewAssignment.Status.CONFLICT
         ).select_related(
             "submission",
             "submission__event",
@@ -1188,6 +1192,38 @@ class ReviewerAssignmentViewSet(
 # ==========================================
 # PUBLIC CALL FOR PAPERS API
 # ==========================================
+
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="declare-conflict"
+    )
+    def declare_conflict(self, request, pk=None):
+        from rest_framework import serializers
+        from rest_framework.response import Response
+        from .services import declare_review_conflict
+
+        assignment = self.get_object()
+
+        reason_field = serializers.CharField(
+            max_length=2000,
+            allow_blank=False,
+            trim_whitespace=True
+        )
+
+        reason = reason_field.run_validation(
+            request.data.get("reason")
+        )
+
+        result = declare_review_conflict(
+            assignment_id=assignment.id,
+            actor=request.user,
+            reason=reason
+        )
+
+        return Response(result)
+
 
 class PublicCallForPapersViewSet(
     mixins.ListModelMixin,

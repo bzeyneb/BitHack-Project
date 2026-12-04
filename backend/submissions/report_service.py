@@ -105,6 +105,11 @@ def generate_anonymous_report(
                 review.global_score
             ),
 
+            "recommendation": review.recommendation,
+            "recommendation_label": (
+                review.get_recommendation_display()
+                if review.recommendation else None
+            ),
             "author_comment": review.author_comment
 
         })
@@ -181,6 +186,11 @@ def generate_anonymous_report(
             "value": submission.decision,
 
             "label": submission.get_decision_display(),
+            "accepted_format": submission.accepted_format,
+            "accepted_format_label": (
+                submission.get_accepted_format_display()
+                if submission.accepted_format else None
+            ),
 
             "message": decision_messages.get(
                 submission.decision,

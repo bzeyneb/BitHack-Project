@@ -4,6 +4,13 @@ import { reviewerApi } from '../../api/m3Api'
 import '../../styles/m3.css'
 import '../../styles/reviewer-dashboard.css'
 
+const RECOMMENDATIONS = [
+  { value: 'ACCEPT_ORAL', label: 'Acceptation orale' },
+  { value: 'ACCEPT_POSTER', label: 'Acceptation poster' },
+  { value: 'MINOR_REVISION', label: 'Revision mineure' },
+  { value: 'REJECT', label: 'Refus' },
+]
+
 function formatDate(value) {
   if (!value) return '—'
   return new Date(value).toLocaleString('fr-FR')
@@ -22,6 +29,10 @@ export default function ReviewForm({
   const [scores, setScores] = useState({})
   const [authorComment, setAuthorComment] = useState('')
   const [confidentialComment, setConfidentialComment] = useState('')
+  const [recommendation, setRecommendation] = useState('')
+  const [conflictOpen, setConflictOpen] = useState(false)
+  const [conflictReason, setConflictReason] = useState('')
+  const [conflictResult, setConflictResult] = useState(null)
   const [confirmed, setConfirmed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -51,6 +62,7 @@ export default function ReviewForm({
 
         if (existingReview) {
           setResult(existingReview)
+          setRecommendation(existingReview.recommendation || '')
           setScores(existingReview.scores || {})
           setAuthorComment(
             existingReview.author_comment || ''
@@ -128,7 +140,8 @@ export default function ReviewForm({
 
   const canSubmit =
     config?.can_submit === true &&
-    !readOnly
+    !readOnly &&
+    !conflictOpen
 
   function updateScore(name, value) {
     setScores(previous => ({
@@ -158,6 +171,37 @@ export default function ReviewForm({
       setError(err.message)
     } finally {
       setDownloading(false)
+    }
+  }
+
+  async function handleConflict() {
+    if (submitLock.current || readOnly || conflictResult) return
+
+    const reason = conflictReason.trim()
+
+    if (!reason || reason.length > 2000) {
+      setError('Indiquez un motif valide de 1 a 2000 caracteres.')
+      return
+    }
+
+    submitLock.current = true
+    setSubmitting(true)
+    setError('')
+
+    try {
+      const response = await reviewerApi.declareConflict(
+        assignmentId,
+        reason
+      )
+
+      setConflictResult(response)
+      setConflictOpen(false)
+      setConfirmed(false)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      submitLock.current = false
+      setSubmitting(false)
     }
   }
 
@@ -199,6 +243,11 @@ export default function ReviewForm({
       return
     }
 
+    if (!RECOMMENDATIONS.some(item => item.value === recommendation)) {
+      setError('Choisissez une recommandation scientifique.')
+      return
+    }
+
     if (!confirmed) {
       setError(
         'Veuillez confirmer votre évaluation définitive.'
@@ -219,6 +268,7 @@ export default function ReviewForm({
               Number(scores[criterion.name]),
             ])
           ),
+          recommendation,
           author_comment: authorComment.trim(),
           confidential_comment:
             confidentialComment.trim(),
@@ -256,6 +306,37 @@ export default function ReviewForm({
 
   const displayedScore =
     result?.global_score ?? weightedScore
+
+  if (conflictResult) {
+    return (
+      <div className="m3-app m3-reviewer">
+        <main className="m3-container m3-reviewer-main">
+          <section className="m3-card m3-review-section" role="status">
+            <h2>Conflit d'interet enregistre</h2>
+
+            <p>
+              Votre affectation a ete retiree.
+              Vous ne pouvez plus acceder a cette communication.
+            </p>
+
+            <div className="m3-review-notice">
+              {conflictResult.replacement_success
+                ? 'Un nouvel evaluateur a ete affecte automatiquement.'
+                : 'Le comite scientifique doit organiser le remplacement.'}
+            </div>
+
+            <button
+              type="button"
+              className="m3-btn m3-btn-primary"
+              onClick={onSuccess || onBack}
+            >
+              Retour a mes evaluations
+            </button>
+          </section>
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="m3-app m3-reviewer">
@@ -390,6 +471,87 @@ export default function ReviewForm({
               : '↓ Télécharger le PDF anonyme'}
           </button>
         </section>
+
+        {!readOnly && !loading && config && (
+          <section className="m3-card m3-review-section">
+            <h2>Conflit d'interet</h2>
+
+            <p className="m3-muted">
+              Signalez toute situation pouvant compromettre
+              votre independance scientifique.
+            </p>
+
+            {!conflictOpen ? (
+              <button
+                type="button"
+                className="m3-btn m3-btn-outline"
+                disabled={submitting || downloading}
+                onClick={() => {
+                  setConflictOpen(true)
+                  setConfirmed(false)
+                  setError('')
+                }}
+              >
+                Declarer un conflit d'interet
+              </button>
+            ) : (
+              <>
+                <label htmlFor="conflict-reason">
+                  Motif confidentiel *
+                </label>
+
+                <textarea
+                  id="conflict-reason"
+                  className="m3-input"
+                  rows={4}
+                  maxLength={2000}
+                  value={conflictReason}
+                  disabled={submitting}
+                  onChange={event =>
+                    setConflictReason(event.target.value)
+                  }
+                  placeholder="Expliquez la nature du conflit..."
+                />
+
+                <small className="m3-review-counter">
+                  {conflictReason.length} / 2000
+                </small>
+
+                <div className="m3-review-notice">
+                  Cette action retire definitivement votre
+                  affectation et declenche une tentative
+                  de remplacement automatique.
+                </div>
+
+                <div className="m3-review-form-actions">
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-outline"
+                    disabled={submitting}
+                    onClick={() => {
+                      setConflictOpen(false)
+                      setConflictReason('')
+                      setError('')
+                    }}
+                  >
+                    Annuler
+                  </button>
+
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-primary"
+                    disabled={submitting || !conflictReason.trim()}
+                    onClick={handleConflict}
+                  >
+                    {submitting
+                      ? 'Enregistrement...'
+                      : 'Confirmer le conflit'}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {error && (
           <div
@@ -663,9 +825,52 @@ export default function ReviewForm({
               </div>
             </section>
 
+            <section className="m3-card m3-review-section">
+              <h2>4. Recommandation scientifique</h2>
+
+              <p className="m3-muted">
+                Proposez une orientation scientifique.
+                La decision finale appartient au president du comite.
+              </p>
+
+              <label htmlFor="scientific-recommendation">
+                Recommandation *
+              </label>
+
+              <select
+                id="scientific-recommendation"
+                className="m3-input"
+                value={recommendation}
+                required
+                disabled={readOnly || submitting || !canSubmit}
+                onChange={event => {
+                  setRecommendation(event.target.value)
+                  setConfirmed(false)
+                }}
+              >
+                <option value="">
+                  {readOnly
+                    ? 'Non renseignee'
+                    : 'Choisir une recommandation'}
+                </option>
+
+                {RECOMMENDATIONS.map(item => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+
+              <div className="m3-review-notice">
+                Le score global est une aide a la decision.
+                Il ne determine pas automatiquement
+                votre recommandation.
+              </div>
+            </section>
+
             {!readOnly && (
               <section className="m3-card m3-review-section">
-                <h2>4. Confirmation définitive</h2>
+                <h2>5. Confirmation définitive</h2>
 
                 <div className="m3-review-notice">
                   Après validation, votre évaluation
@@ -708,6 +913,7 @@ export default function ReviewForm({
                       !confirmed ||
                       !validScores ||
                       !authorComment.trim() ||
+                      !recommendation ||
                       !canSubmit ||
                       totalWeight <= 0
                     }

@@ -32,6 +32,48 @@ class Submission(models.Model):
         REJECTED = "REJECTED", "Refusée"
         MINOR_REVISION = "MINOR_REVISION", "Révision mineure"
 
+    class Language(models.TextChoices):
+        FR = "FR", "Français"
+        EN = "EN", "Anglais"
+        AR = "AR", "Arabe"
+
+    class PresentationFormat(models.TextChoices):
+        ORAL = "ORAL", "Communication orale"
+        POSTER = "POSTER", "Poster"
+
+    language = models.CharField(
+        max_length=2,
+        choices=Language.choices,
+        default=Language.FR
+    )
+
+    preferred_format = models.CharField(
+        max_length=10,
+        choices=PresentationFormat.choices,
+        default=PresentationFormat.ORAL
+    )
+
+    accepted_format = models.CharField(
+        max_length=10,
+        choices=PresentationFormat.choices,
+        null=True,
+        blank=True
+    )
+
+    is_withdrawn = models.BooleanField(
+        default=False,
+        db_index=True
+    )
+
+    withdrawn_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    withdrawal_reason = models.TextField(
+        blank=True,
+        default=""
+    )
     reference = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
@@ -209,9 +251,20 @@ class SubmissionAuthor(models.Model):
 class ReviewAssignment(models.Model):
 
     class Status(models.TextChoices):
-        ASSIGNED = "ASSIGNED", "Affectée"
+        ASSIGNED = "ASSIGNED", "Affectee"
         IN_PROGRESS = "IN_PROGRESS", "En cours"
-        COMPLETED = "COMPLETED", "Terminée"
+        COMPLETED = "COMPLETED", "Terminee"
+        CONFLICT = "CONFLICT", "Conflit d'interet"
+
+    conflict_reason = models.TextField(
+        blank=True,
+        default=""
+    )
+
+    conflict_declared_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
 
     submission = models.ForeignKey(
         Submission,
@@ -268,6 +321,19 @@ class ReviewAssignment(models.Model):
 # ==========================================
 
 class Review(models.Model):
+
+    class Recommendation(models.TextChoices):
+        ACCEPT_ORAL = "ACCEPT_ORAL", "Acceptation orale"
+        ACCEPT_POSTER = "ACCEPT_POSTER", "Acceptation poster"
+        MINOR_REVISION = "MINOR_REVISION", "Révision mineure"
+        REJECT = "REJECT", "Refus"
+
+    recommendation = models.CharField(
+        max_length=20,
+        choices=Recommendation.choices,
+        null=True,
+        blank=True
+    )
 
     assignment = models.OneToOneField(
         ReviewAssignment,

@@ -61,12 +61,21 @@ class SubmissionCreateSerializer(serializers.ModelSerializer):
             "title",
             "abstract",
             "keywords",
+            "language",
+            "preferred_format",
             "original_file",
             "anonymous_file",
             "authors",
         ]
 
     # Validate authors
+    def validate_abstract(self, value):
+        if len(value.split()) > 300:
+            raise serializers.ValidationError(
+                "Le resume est limite a 300 mots."
+            )
+        return value
+
     def validate_authors(self, authors):
 
         if not authors:
@@ -261,6 +270,11 @@ class SubmissionDetailSerializer(serializers.ModelSerializer):
             "title",
             "abstract",
             "keywords",
+            "language",
+            "preferred_format",
+            "accepted_format",
+            "is_withdrawn",
+            "withdrawal_reason",
             "authors",
             "version",
             "status",
@@ -293,6 +307,8 @@ class AnonymousSubmissionSerializer(serializers.ModelSerializer):
             "title",
             "abstract",
             "keywords",
+            "language",
+            "preferred_format",
             "theme_name",
             "version"
         ]
@@ -344,6 +360,11 @@ class ReviewerAssignmentSerializer(serializers.ModelSerializer):
 
 class ReviewCreateSerializer(serializers.Serializer):
 
+    recommendation = serializers.ChoiceField(
+        choices=Review.Recommendation.choices,
+        required=True
+    )
+
     scores = serializers.DictField(
         allow_empty=False
     )
@@ -366,6 +387,7 @@ class ReviewCreateSerializer(serializers.Serializer):
 
         allowed_fields = {
             "scores",
+            "recommendation",
             "author_comment",
             "confidential_comment"
         }
@@ -407,6 +429,7 @@ class ReviewDetailSerializer(serializers.ModelSerializer):
             "assignment_id",
             "scores",
             "global_score",
+            "recommendation",
             "author_comment",
             "confidential_comment",
             "submitted_at",
@@ -438,6 +461,7 @@ class CommitteeReviewSerializer(serializers.ModelSerializer):
             "reviewer_institution",
             "scores",
             "global_score",
+            "recommendation",
             "author_comment",
             "confidential_comment",
             "submitted_at"
@@ -487,6 +511,8 @@ class CommitteeAssignmentSerializer(serializers.ModelSerializer):
             "assigned_at",
             "deadline",
             "is_overdue",
+            "conflict_reason",
+            "conflict_declared_at",
             "review",
             "matching_explanation"
         ]
@@ -504,7 +530,10 @@ class CommitteeAssignmentSerializer(serializers.ModelSerializer):
         return bool(
             obj.deadline
             and timezone.now() >= obj.deadline
-            and obj.status != ReviewAssignment.Status.COMPLETED
+            and obj.status in [
+                ReviewAssignment.Status.ASSIGNED,
+                ReviewAssignment.Status.IN_PROGRESS
+            ]
         )
 
     def get_matching_explanation(self, obj):
@@ -549,6 +578,10 @@ class CommitteeSubmissionListSerializer(serializers.ModelSerializer):
 
     ready_for_decision = serializers.SerializerMethodField()
 
+    divergence_detected = serializers.SerializerMethodField()
+    score_gap = serializers.SerializerMethodField()
+    recommendations_complete = serializers.SerializerMethodField()
+
     class Meta:
 
         model = Submission
@@ -561,6 +594,10 @@ class CommitteeSubmissionListSerializer(serializers.ModelSerializer):
             "theme",
             "theme_name",
             "title",
+            "language",
+            "preferred_format",
+            "accepted_format",
+            "is_withdrawn",
             "status",
             "status_label",
             "decision",
@@ -570,6 +607,9 @@ class CommitteeSubmissionListSerializer(serializers.ModelSerializer):
             "completed_reviews",
             "progress",
             "average_score",
+            "divergence_detected",
+            "score_gap",
+            "recommendations_complete",
             "ready_for_decision",
             "submitted_at"
         ]
@@ -578,7 +618,11 @@ class CommitteeSubmissionListSerializer(serializers.ModelSerializer):
 
     def get_total_assignments(self, obj):
 
-        return len(list(obj.review_assignments.all()))
+        return sum(
+            1
+            for assignment in obj.review_assignments.all()
+            if assignment.status != ReviewAssignment.Status.CONFLICT
+        )
 
     def get_completed_reviews(self, obj):
 
@@ -601,6 +645,41 @@ class CommitteeSubmissionListSerializer(serializers.ModelSerializer):
         return min(
             100,
             round(completed / required * 100, 2)
+        )
+
+    def _valid_reviews(self, obj):
+        return [
+            assignment.review
+            for assignment in obj.review_assignments.all()
+            if assignment.status == ReviewAssignment.Status.COMPLETED
+            and hasattr(assignment, "review")
+        ]
+
+    def get_divergence_detected(self, obj):
+        recommendations = {
+            review.recommendation
+            for review in self._valid_reviews(obj)
+            if review.recommendation
+        }
+        return len(recommendations) > 1
+
+    def get_score_gap(self, obj):
+        scores = [
+            float(review.global_score)
+            for review in self._valid_reviews(obj)
+        ]
+
+        if len(scores) < 2:
+            return None
+
+        return round(max(scores) - min(scores), 2)
+
+    def get_recommendations_complete(self, obj):
+        reviews = self._valid_reviews(obj)
+
+        return (
+            len(reviews) == obj.event.reviewers_per_paper
+            and all(review.recommendation for review in reviews)
         )
 
     def get_average_score(self, obj):
@@ -639,7 +718,11 @@ class CommitteeSubmissionListSerializer(serializers.ModelSerializer):
 
         required = obj.event.reviewers_per_paper
 
-        assignments = list(obj.review_assignments.all())
+        assignments = [
+            assignment
+            for assignment in obj.review_assignments.all()
+            if assignment.status != ReviewAssignment.Status.CONFLICT
+        ]
 
         return bool(
             obj.status == Submission.Status.REVIEWED
@@ -697,9 +780,14 @@ class DecisionSerializer(serializers.Serializer):
         ]
     )
 
+    accepted_format = serializers.ChoiceField(
+        choices=Submission.PresentationFormat.choices,
+        required=False
+    )
+
     def validate(self, attrs):
 
-        allowed_fields = {"decision"}
+        allowed_fields = {"decision", "accepted_format"}
 
         unexpected_fields = (
             set(self.initial_data.keys()) - allowed_fields
@@ -712,6 +800,16 @@ class DecisionSerializer(serializers.Serializer):
                 + ", ".join(sorted(unexpected_fields))
             )
 
+        if attrs["decision"] == Submission.Decision.ACCEPTED:
+            if not attrs.get("accepted_format"):
+                raise serializers.ValidationError({
+                    "accepted_format": "Choisissez Oral ou Poster."
+                })
+        elif "accepted_format" in attrs:
+            raise serializers.ValidationError({
+                "accepted_format": "Format non applicable."
+            })
+
         return attrs
 
     def create(self, validated_data):
@@ -719,7 +817,8 @@ class DecisionSerializer(serializers.Serializer):
         return decide_submission(
             submission_id=self.context["submission"].id,
             actor=self.context["request"].user,
-            decision=validated_data["decision"]
+            decision=validated_data["decision"],
+            accepted_format=validated_data.get("accepted_format")
         )
 
     
@@ -834,7 +933,11 @@ class PublicCallForPapersSerializer(
             "original_pdf_required": True,
             "anonymous_pdf_required": True,
             "anonymous_pdf_maximum_pages": 100,
-            "review_type": "DOUBLE_BLIND"
+            "review_type": "DOUBLE_BLIND",
+            "accepted_languages": ["FR", "EN", "AR"],
+            "accepted_formats": ["ORAL", "POSTER"],
+            "maximum_abstract_words": 300,
+            "maximum_principal_author_submissions": 3
         }
 
 class SubmissionInstitutionSerializer(serializers.ModelSerializer):

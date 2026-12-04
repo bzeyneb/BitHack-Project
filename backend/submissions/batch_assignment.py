@@ -1,11 +1,12 @@
 
 from django.utils import timezone
+from django.db.models import Count, Q
 
 from rest_framework.exceptions import APIException
 
 from events.models import Event, CommitteeMember
 
-from .models import Submission
+from .models import Submission, ReviewAssignment
 
 from .services import assign_reviewers
 
@@ -40,14 +41,26 @@ def get_eligible_events(now=None):
 def get_pending_submissions(event):
 
     return Submission.objects.filter(
-
         event=event,
-
-        status=Submission.Status.SUBMITTED,
-
-        decision=Submission.Decision.PENDING
-
+        status__in=[
+            Submission.Status.SUBMITTED,
+            Submission.Status.UNDER_REVIEW
+        ],
+        decision=Submission.Decision.PENDING,
+        is_withdrawn=False
+    ).annotate(
+        active_assignments=Count(
+            "review_assignments",
+            filter=~Q(
+                review_assignments__status=(
+                    ReviewAssignment.Status.CONFLICT
+                )
+            )
+        )
+    ).filter(
+        active_assignments__lt=event.reviewers_per_paper
     ).order_by("submitted_at", "id")
+
 
 
 # ==========================================

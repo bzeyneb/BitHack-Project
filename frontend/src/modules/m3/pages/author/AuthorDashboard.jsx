@@ -4,6 +4,24 @@ import { authorApi } from '../../api/m3Api'
 import '../../styles/m3.css'
 import '../../styles/author-dashboard.css'
 
+const LANGUAGE_LABELS = {
+  FR: 'Fran\u00e7ais',
+  EN: 'English',
+  AR: 'Arabe',
+}
+
+const FORMAT_LABELS = {
+  ORAL: 'Pr\u00e9sentation orale',
+  POSTER: 'Poster scientifique',
+}
+
+const RECOMMENDATION_LABELS = {
+  ACCEPT_ORAL: 'Acceptation orale',
+  ACCEPT_POSTER: 'Acceptation poster',
+  MINOR_REVISION: 'R\u00e9vision mineure',
+  REJECT: 'Refus',
+}
+
 const STATUS = {
   SUBMITTED: {
     label: 'Soumise',
@@ -49,6 +67,25 @@ function formatDate(value) {
 }
 
 function getStatus(submission) {
+  if (submission.is_withdrawn) {
+    return {
+      label: 'Retir\u00e9e du programme',
+      color: 'danger',
+    }
+  }
+
+  if (
+    submission.decision === 'ACCEPTED' &&
+    submission.accepted_format
+  ) {
+    return {
+      label: submission.accepted_format === 'ORAL'
+        ? 'Accept\u00e9e - Oral'
+        : 'Accept\u00e9e - Poster',
+      color: 'success',
+    }
+  }
+
   if (submission.decision !== 'PENDING') {
     return DECISIONS[submission.decision] ||
       STATUS[submission.status]
@@ -157,6 +194,14 @@ function EvaluationReport({ report }) {
         <h4>Décision du comité scientifique</h4>
         <p>{decision?.message}</p>
 
+        {decision?.accepted_format && (
+          <p>
+            <strong>Format accepte : </strong>
+            {FORMAT_LABELS[decision.accepted_format]
+              || decision.accepted_format}
+          </p>
+        )}
+
         <small>
           {formatDate(decision?.decided_at)}
         </small>
@@ -174,6 +219,12 @@ function EvaluationReport({ report }) {
               {review.global_score} / 100
             </strong>
           </div>
+
+          <p>
+            <strong>Recommandation : </strong>
+            {RECOMMENDATION_LABELS[review.recommendation]
+              || 'Non renseignee'}
+          </p>
 
           <div className="m3-author-criteria">
             {(evaluation?.criteria || []).map(criterion => (
@@ -301,6 +352,53 @@ function SubmissionCard({ submission }) {
           <strong>V{submission.version}</strong>
         </div>
       </div>
+
+      <div className="m3-author-meta">
+        <div>
+          <small>Langue</small>
+          <strong>
+            {LANGUAGE_LABELS[submission.language] || '-'}
+          </strong>
+        </div>
+
+        <div>
+          <small>Format souhaite</small>
+          <strong>
+            {FORMAT_LABELS[submission.preferred_format] || '-'}
+          </strong>
+        </div>
+
+        {submission.accepted_format && (
+          <div>
+            <small>Format accepte</small>
+            <strong>
+              {FORMAT_LABELS[submission.accepted_format]}
+            </strong>
+          </div>
+        )}
+      </div>
+
+      {submission.is_withdrawn && (
+        <div className="m3-error" role="status">
+          <strong>Communication retiree du programme</strong>
+          <p>
+            {submission.withdrawal_reason
+              || 'Contactez le comite organisateur.'}
+          </p>
+        </div>
+      )}
+
+      {submission.decision === 'ACCEPTED' &&
+        !submission.is_withdrawn && (
+          <div className="m3-wizard-notice">
+            <strong>Prochaine etape : inscription</strong>
+            <p>
+              Au moins un auteur doit finaliser son
+              inscription avant la date limite pour
+              maintenir la communication au programme.
+            </p>
+          </div>
+        )}
 
       <SubmissionTimeline submission={submission} />
 
@@ -461,7 +559,8 @@ export default function AuthorDashboard({ onBack }) {
     {
       label: 'Acceptées',
       value: submissions.filter(
-        item => item.decision === 'ACCEPTED'
+        item => item.decision === 'ACCEPTED' &&
+          !item.is_withdrawn
       ).length,
       icon: '04',
       color: 'success',
@@ -484,7 +583,8 @@ export default function AuthorDashboard({ onBack }) {
     const matchesFilter =
       filter === 'ALL' ||
       item.status === filter ||
-      item.decision === filter
+      (filter === 'WITHDRAWN' && item.is_withdrawn) ||
+      (item.decision === filter && !item.is_withdrawn)
 
     return matchesSearch && matchesFilter
   })
@@ -603,6 +703,7 @@ export default function AuthorDashboard({ onBack }) {
             <option value="UNDER_REVIEW">En évaluation</option>
             <option value="REVIEWED">Évaluées</option>
             <option value="ACCEPTED">Acceptées</option>
+            <option value="WITHDRAWN">Retirees du programme</option>
             <option value="REJECTED">Refusées</option>
             <option value="MINOR_REVISION">À réviser</option>
           </select>

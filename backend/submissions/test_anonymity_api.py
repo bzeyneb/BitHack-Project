@@ -232,8 +232,27 @@ class SmartAnonymityAPITests(APITestCase):
             )
         )
 
+        # V2: notify both author and organizer
         self.assertEqual(
-            Notification.objects.count(), 1
+            Notification.objects.count(), 2
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.author,
+                event=self.event,
+                type=Notification.NotificationType.SUBMISSION
+            ).count(),
+            1
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.organizer,
+                event=self.event,
+                type=Notification.NotificationType.SUBMISSION
+            ).count(),
+            1
         )
 
         self.assertEqual(
