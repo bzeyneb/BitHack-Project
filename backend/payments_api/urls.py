@@ -16,4 +16,5 @@ urlpatterns = [
     path("ats/events/<int:event_id>/registrations/", views.ats_registrations),
     path("ats/events/<int:event_id>/export/", views.ats_export_csv),
     path("registrations/<uuid:reference>/status/", views.registration_status),
+    path("webhook/", views.payment_webhook),
 ]

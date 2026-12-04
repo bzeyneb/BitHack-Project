@@ -15,6 +15,8 @@ from events.models import Event
 from registrations.models import Payment, Registration, RegistrationCategory
 
 from .models import EventATS
+import hashlib
+import hmac
 
 User = get_user_model()
 MOT_DE_PASSE = "MotDePasseDeTest-2026"
@@ -241,3 +243,92 @@ class AttestationTests(BaseTest):
             r = self.client.get(self.url(reg))
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r["Content-Type"], "application/pdf")
+
+
+class WebhookTests(BaseTest):
+    URL = "/api/payments/webhook/"
+    SECRET = "secret-de-test"
+
+    def envoyer(self, donnees, secret=SECRET, signature=None):
+        corps = json.dumps(donnees)
+        if signature is None:
+            signature = hmac.new(
+                self.SECRET.encode(), corps.encode(), hashlib.sha256
+            ).hexdigest()
+        with patch.dict(os.environ, {"PAYMENT_WEBHOOK_SECRET": secret}):
+            return self.client.post(
+                self.URL, data=corps, content_type="application/json",
+                HTTP_X_SIGNATURE=signature,
+            )
+
+    def paiement_en_attente(self):
+        reg = self.inscrire()
+        return reg, Payment.objects.create(registration=reg, amount=reg.amount)
+
+    def test_sans_secret_configure_503(self):
+        with patch.dict(os.environ):
+            os.environ.pop("PAYMENT_WEBHOOK_SECRET", None)
+            r = self.post_json(self.URL, {"status": "SUCCESS"})
+        self.assertEqual(r.status_code, 503)
+
+    def test_signature_invalide_401(self):
+        reg, p = self.paiement_en_attente()
+        r = self.envoyer(
+            {"transaction_ref": str(p.transaction_ref), "status": "SUCCESS"},
+            signature="faux",
+        )
+        self.assertEqual(r.status_code, 401)
+        reg.refresh_from_db()
+        self.assertEqual(reg.payment_status,
+                         Registration.PaymentStatus.PENDING)
+
+    def test_transaction_inconnue_404(self):
+        r = self.envoyer(
+            {"transaction_ref": "00000000-0000-0000-0000-000000000000",
+                "status": "SUCCESS"}
+        )
+        self.assertEqual(r.status_code, 404)
+
+    def test_statut_invalide_400(self):
+        reg, p = self.paiement_en_attente()
+        r = self.envoyer({"transaction_ref": str(
+            p.transaction_ref), "status": "???"})
+        self.assertEqual(r.status_code, 400)
+
+    def test_confirmation_puis_rappel_idempotent(self):
+        reg, p = self.paiement_en_attente()
+        donnees = {"transaction_ref": str(
+            p.transaction_ref), "status": "SUCCESS"}
+
+        r1 = self.envoyer(donnees)
+        self.assertEqual(r1.status_code, 200)
+        self.assertFalse(r1.json()["already_processed"])
+        reg.refresh_from_db()
+        self.assertEqual(reg.payment_status, Registration.PaymentStatus.PAID)
+
+        # la passerelle rappelle : rien ne change
+        r2 = self.envoyer(donnees)
+        self.assertEqual(r2.status_code, 200)
+        self.assertTrue(r2.json()["already_processed"])
+        self.assertEqual(
+            Payment.objects.filter(
+                registration=reg, status=Payment.Status.SUCCESS).count(), 1
+        )
+
+    def test_echec_laisse_l_inscription_en_attente(self):
+        reg, p = self.paiement_en_attente()
+        self.envoyer({"transaction_ref": str(
+            p.transaction_ref), "status": "FAILED"})
+        p.refresh_from_db()
+        reg.refresh_from_db()
+        self.assertEqual(p.status, Payment.Status.FAILED)
+        self.assertEqual(reg.payment_status,
+                         Registration.PaymentStatus.PENDING)
+
+    def test_confirmation_tardive_apres_echec(self):
+        reg, p = self.paiement_en_attente()
+        ref = str(p.transaction_ref)
+        self.envoyer({"transaction_ref": ref, "status": "FAILED"})
+        self.envoyer({"transaction_ref": ref, "status": "SUCCESS"})
+        reg.refresh_from_db()
+        self.assertEqual(reg.payment_status, Registration.PaymentStatus.PAID)

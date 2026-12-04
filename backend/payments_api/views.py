@@ -23,6 +23,11 @@ from reportlab.pdfgen import canvas
 from documents.models import Attendance, Document
 from registrations.models import RegistrationCategory, Registration, Payment
 from .models import EventATS
+import hashlib
+import hmac
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
 
 
 # ---------------------------------------------------------------
@@ -163,6 +168,67 @@ def pay(request, reference):
             "status": payment.status,
             "payment_status": reg.payment_status,
         }
+    )
+
+
+@csrf_exempt  # sans risque : appel serveur a serveur, authentifie par signature HMAC
+@require_POST
+@limiter("webhook", 300, 600)
+def payment_webhook(request):
+    secret = os.environ.get("PAYMENT_WEBHOOK_SECRET", "")
+    if not secret:
+        return JsonResponse({"error": "Webhook non configure"}, status=503)
+
+    signature = request.headers.get("X-Signature", "")
+    attendue = hmac.new(secret.encode(), request.body,
+                        hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, attendue):
+        return JsonResponse({"error": "Signature invalide"}, status=401)
+
+    try:
+        body = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "JSON invalide"}, status=400)
+
+    statut = body.get("status")
+    if statut not in ("SUCCESS", "FAILED"):
+        return JsonResponse({"error": "Statut invalide"}, status=400)
+
+    with transaction.atomic():
+        try:
+            payment = Payment.objects.select_for_update().get(
+                transaction_ref=body.get("transaction_ref")
+            )
+        except (Payment.DoesNotExist, ValueError, ValidationError):
+            return JsonResponse({"error": "Transaction introuvable"}, status=404)
+
+        reg = Registration.objects.select_for_update().get(pk=payment.registration_id)
+
+        # Idempotence : un evenement deja traite ne change plus rien
+        deja_traite = payment.status != Payment.Status.PENDING and not (
+            payment.status == Payment.Status.FAILED and statut == "SUCCESS"
+        )
+        if deja_traite or (
+            statut == "SUCCESS" and reg.payment_status == Registration.PaymentStatus.PAID
+        ):
+            return JsonResponse(
+                {"received": True, "already_processed": True, "status": payment.status}
+            )
+
+        if statut == "SUCCESS":
+            payment.status = Payment.Status.SUCCESS
+            payment.confirmed_at = timezone.now()
+            payment.failure_reason = ""
+            reg.payment_status = Registration.PaymentStatus.PAID
+        else:
+            payment.status = Payment.Status.FAILED
+            payment.failure_reason = "Paiement refuse par la passerelle"
+            reg.payment_status = Registration.PaymentStatus.PENDING
+        payment.save()
+        reg.save()
+
+    return JsonResponse(
+        {"received": True, "already_processed": False, "status": payment.status}
     )
 
 
