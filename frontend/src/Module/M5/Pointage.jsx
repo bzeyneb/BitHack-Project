@@ -2,30 +2,44 @@ import { useState, useEffect } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
 import ListeInscrits from './ListeInscrits'
 import '../M4/Inscription.css'
+import './Pointage.css'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 const CLE = 'ats_token'
+const CLE_NOM = 'ats_user'
 
-function lireJeton() {
+function lire(cle) {
   try {
-    return sessionStorage.getItem(CLE) || ''
+    return sessionStorage.getItem(cle) || ''
   } catch {
     return ''
   }
 }
 
-function garderJeton(jeton) {
+function garder(cle, valeur) {
   try {
-    if (jeton) sessionStorage.setItem(CLE, jeton)
-    else sessionStorage.removeItem(CLE)
+    if (valeur) sessionStorage.setItem(cle, valeur)
+    else sessionStorage.removeItem(cle)
   } catch {
     /* stockage indisponible : la session durera le temps de la page */
   }
 }
 
+function vibrer(motif) {
+  try {
+    navigator.vibrate?.(motif)
+  } catch {
+    /* appareil sans vibration */
+  }
+}
+
+const heure = (iso) =>
+  new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+
 function Pointage() {
-  const [token, setToken] = useState(lireJeton)
+  const [token, setToken] = useState(() => lire(CLE))
+  const [nomAgent, setNomAgent] = useState(() => lire(CLE_NOM))
   const [utilisateur, setUtilisateur] = useState('')
   const [motDePasse, setMotDePasse] = useState('')
   const [reference, setReference] = useState('')
@@ -33,12 +47,17 @@ function Pointage() {
   const [erreur, setErreur] = useState(null)
   const [camera, setCamera] = useState(false)
   const [onglet, setOnglet] = useState('pointage')
+  const [envoi, setEnvoi] = useState(false)
+  const [pointes, setPointes] = useState(0)
 
   const deconnexion = () => {
-    garderJeton('')
+    garder(CLE, '')
+    garder(CLE_NOM, '')
     setToken('')
+    setNomAgent('')
     setCamera(false)
     setResultat(null)
+    setPointes(0)
     setOnglet('pointage')
   }
 
@@ -50,6 +69,7 @@ function Pointage() {
   const connexion = async (e) => {
     e.preventDefault()
     setErreur(null)
+    setEnvoi(true)
     try {
       const r = await fetch(`${API}/api/payments/ats/login/`, {
         method: 'POST',
@@ -61,12 +81,21 @@ function Pointage() {
         setErreur(data.error || 'Connexion impossible')
         return
       }
-      garderJeton(data.token)
+      garder(CLE, data.token)
+      garder(CLE_NOM, data.username || utilisateur)
       setToken(data.token)
+      setNomAgent(data.username || utilisateur)
       setMotDePasse('')
     } catch {
       setErreur('Serveur injoignable')
+    } finally {
+      setEnvoi(false)
     }
+  }
+
+  const refuser = (message) => {
+    setResultat({ type: 'refus', message })
+    vibrer([200, 100, 200])
   }
 
   const pointer = async (texte) => {
@@ -74,9 +103,10 @@ function Pointage() {
     setResultat(null)
     const m = String(texte).match(UUID)
     if (!m) {
-      setErreur('Référence invalide')
+      refuser('Référence invalide')
       return
     }
+    setEnvoi(true)
     try {
       const r = await fetch(`${API}/api/payments/registrations/${m[0]}/check-in/`, {
         method: 'POST',
@@ -89,13 +119,24 @@ function Pointage() {
         return
       }
       if (!r.ok) {
-        setErreur(data.error || 'Inscription introuvable')
+        refuser(data.error || 'Inscription introuvable')
         return
       }
-      setResultat(data)
+      setResultat({ type: data.already_checked_in ? 'deja' : 'ok', ...data })
+      if (!data.already_checked_in) setPointes((n) => n + 1)
+      setReference('')
+      vibrer(data.already_checked_in ? [120, 80, 120] : 120)
     } catch {
-      setErreur('Serveur injoignable')
+      refuser('Serveur injoignable')
+    } finally {
+      setEnvoi(false)
     }
+  }
+
+  const scannerLeSuivant = () => {
+    setResultat(null)
+    setErreur(null)
+    setCamera(true)
   }
 
   useEffect(() => {
@@ -121,51 +162,72 @@ function Pointage() {
         .then(() => scanner.clear())
         .catch(() => {})
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera])
 
   if (!token) {
     return (
-      <div className="inscription">
-        <h2>Espace ATS</h2>
-        <form onSubmit={connexion}>
-          <label htmlFor="utilisateur">Identifiant</label>
-          <input
-            id="utilisateur"
-            autoComplete="username"
-            value={utilisateur}
-            onChange={(e) => setUtilisateur(e.target.value)}
-          />
-          <label htmlFor="mdp">Mot de passe</label>
-          <input
-            id="mdp"
-            type="password"
-            autoComplete="current-password"
-            value={motDePasse}
-            onChange={(e) => setMotDePasse(e.target.value)}
-          />
-          <button type="submit" style={{ marginTop: 8 }}>Se connecter</button>
-        </form>
-        {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
-      </div>
+      <main className="pt-page">
+        <div className="pt-connexion">
+          <div className="pt-logo" aria-hidden="true">✓</div>
+          <h1>Espace accueil</h1>
+          <p className="pt-sous">Personnel ATS et bénévoles : connectez-vous pour pointer les participants.</p>
+          <form onSubmit={connexion}>
+            <label htmlFor="utilisateur">Identifiant</label>
+            <input
+              id="utilisateur"
+              autoComplete="username"
+              required
+              value={utilisateur}
+              onChange={(e) => setUtilisateur(e.target.value)}
+            />
+            <label htmlFor="mdp">Mot de passe</label>
+            <input
+              id="mdp"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={motDePasse}
+              onChange={(e) => setMotDePasse(e.target.value)}
+            />
+            {erreur && <p role="alert" className="pt-erreur">{erreur}</p>}
+            <button type="submit" className="pt-bouton" disabled={envoi}>
+              {envoi ? 'Connexion…' : 'Se connecter'}
+            </button>
+          </form>
+        </div>
+      </main>
     )
   }
 
   return (
-    <div className="inscription">
-      <h2>Espace ATS</h2>
+    <main className="pt-page">
+      <header className="pt-entete">
+        <div>
+          <p className="pt-surtitre">Espace accueil</p>
+          <p className="pt-agent">{nomAgent || 'Agent'}</p>
+        </div>
+        <button type="button" className="pt-bouton-discret" onClick={deconnexion}>
+          Se déconnecter
+        </button>
+      </header>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+      <div className="pt-onglets" role="tablist" aria-label="Sections">
         <button
           type="button"
+          role="tab"
+          aria-selected={onglet === 'pointage'}
+          className={onglet === 'pointage' ? 'actif' : ''}
           onClick={() => changerOnglet('pointage')}
-          style={{ background: onglet === 'pointage' ? '#2563eb' : '#6b7280' }}
         >
           Pointage
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={onglet === 'inscrits'}
+          className={onglet === 'inscrits' ? 'actif' : ''}
           onClick={() => changerOnglet('inscrits')}
-          style={{ background: onglet === 'inscrits' ? '#2563eb' : '#6b7280' }}
         >
           Inscrits
         </button>
@@ -173,78 +235,97 @@ function Pointage() {
 
       {onglet === 'pointage' && (
         <>
-          <button
-            type="button"
-            onClick={() => setCamera(!camera)}
-            style={{ background: camera ? '#6b7280' : '#2563eb' }}
-          >
-            {camera ? 'Arrêter la caméra' : 'Scanner le badge avec la caméra'}
-          </button>
+          <section className="pt-carte" aria-label="Scanner un badge">
+            <div className="pt-compteur" aria-live="polite">
+              <strong>{pointes}</strong>
+              <span>pointé{pointes > 1 ? 's' : ''} sur cet appareil</span>
+            </div>
 
-          {camera && <div id="lecteur" style={{ marginTop: 12 }} />}
+            <button
+              type="button"
+              className={`pt-bouton ${camera ? 'secondaire' : ''}`}
+              onClick={() => setCamera(!camera)}
+              disabled={envoi}
+            >
+              {camera ? 'Arrêter la caméra' : 'Scanner le badge avec la caméra'}
+            </button>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              pointer(reference)
-            }}
-          >
-            <label htmlFor="ref">Ou saisir la référence</label>
-            <input
-              id="ref"
-              placeholder="Référence du participant"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-            />
-            <button type="submit" style={{ marginTop: 8 }}>Pointer</button>
-          </form>
+            {camera && <div id="lecteur" className="pt-lecteur" />}
 
-          {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
-
-          {resultat && (
-            <div
-              style={{
-                marginTop: 16,
-                padding: 16,
-                borderRadius: 12,
-                textAlign: 'center',
-                background: resultat.already_checked_in ? '#fef3c7' : '#dcfce7',
-                color: resultat.already_checked_in ? '#92400e' : '#166534',
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                pointer(reference)
               }}
             >
-              <p style={{ margin: 0, fontWeight: 600 }}>
-                {resultat.already_checked_in ? 'DÉJÀ POINTÉ' : 'PRÉSENCE ENREGISTRÉE'}
-              </p>
-              <p style={{ margin: '8px 0 0', fontSize: 28, fontWeight: 700 }}>
-                {resultat.full_name}
-              </p>
-              <p style={{ margin: 0, fontSize: 18 }}>{resultat.category}</p>
-              <p style={{ margin: '8px 0 0', fontSize: 16, fontWeight: 600 }}>
-                {resultat.payment_status === 'PAID' ? '✓ Paiement confirmé' : 'Paiement non confirmé'}
-              </p>
-            </div>
-          )}
+              <label htmlFor="ref">Ou saisir la référence</label>
+              <div className="pt-saisie">
+                <input
+                  id="ref"
+                  placeholder="Référence"
+                  autoComplete="off"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                />
+                <button type="submit" className="pt-bouton" disabled={envoi || !reference.trim()}>
+                  Pointer
+                </button>
+              </div>
+            </form>
+
+            {erreur && <p role="alert" className="pt-erreur">{erreur}</p>}
+          </section>
+
+          <div aria-live="assertive">
+            {resultat && (
+              <section className={`pt-resultat ${resultat.type}`}>
+                <div className="pt-icone" aria-hidden="true">
+                  {resultat.type === 'ok' ? '✓' : resultat.type === 'deja' ? '!' : '✕'}
+                </div>
+                <p className="pt-statut">
+                  {resultat.type === 'ok' && 'Présence enregistrée'}
+                  {resultat.type === 'deja' && 'Déjà pointé'}
+                  {resultat.type === 'refus' && 'Accès refusé'}
+                </p>
+
+                {resultat.type === 'refus' ? (
+                  <p className="pt-message">{resultat.message}</p>
+                ) : (
+                  <>
+                    <p className="pt-nom">{resultat.full_name}</p>
+                    <p className="pt-categorie">{resultat.category}</p>
+                    <p className="pt-paiement">
+                      {resultat.payment_status === 'PAID'
+                        ? '✓ Paiement confirmé'
+                        : 'Paiement non confirmé'}
+                    </p>
+                    {resultat.type === 'deja' && resultat.checked_at && (
+                      <p className="pt-heure">Premier pointage à {heure(resultat.checked_at)}</p>
+                    )}
+                  </>
+                )}
+
+                <button type="button" className="pt-suivant" onClick={scannerLeSuivant}>
+                  Scanner le suivant
+                </button>
+              </section>
+            )}
+          </div>
         </>
       )}
 
       {onglet === 'inscrits' && (
-        <ListeInscrits
-          token={token}
-          onExpire={() => {
-            deconnexion()
-            setErreur('Session expirée : reconnecte-toi')
-          }}
-        />
+        <div className="inscription pt-inscrits">
+          <ListeInscrits
+            token={token}
+            onExpire={() => {
+              deconnexion()
+              setErreur('Session expirée : reconnecte-toi')
+            }}
+          />
+        </div>
       )}
-
-      <button
-        type="button"
-        onClick={deconnexion}
-        style={{ marginTop: 16, background: '#6b7280' }}
-      >
-        Se déconnecter
-      </button>
-    </div>
+    </main>
   )
 }
 
