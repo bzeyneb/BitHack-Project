@@ -168,7 +168,112 @@
   outline-offset: 2px;
 }
 
+.editions-attestations {
+  margin-top: 28px;
+}
+
+.editions-section-titre {
+  margin: 0;
+  font-size: 20px;
+  color: var(--marine);
+}
+
+.editions-section-aide {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--discret);
+}
+
+.editions-vide {
+  margin: 16px 0 0;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed #b8c4d4;
+  background: #fff;
+  color: var(--discret);
+  font-size: 14px;
+}
+
+.editions-groupe h3 {
+  margin: 20px 0 8px;
+  font-size: 15px;
+  color: var(--vert);
+}
+
+.editions-groupe h3 span {
+  color: var(--discret);
+  font-weight: 500;
+}
+
+.editions-personnes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.editions-personne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--trait);
+}
+
+.editions-personne div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.editions-personne strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.editions-personne span {
+  font-size: 13px;
+  color: var(--discret);
+}
+
+.editions-personne button {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--marine);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.editions-personne button:hover:not(:disabled) {
+  background: #162c49;
+}
+
+.editions-personne button:disabled {
+  background: #d1d5db;
+  color: #4b5563;
+  cursor: not-allowed;
+}
+
+.editions-personne button:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
 @media (max-width: 520px) {
+  .editions-personne {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .editions-carte {
     grid-template-columns: auto 1fr;
   }

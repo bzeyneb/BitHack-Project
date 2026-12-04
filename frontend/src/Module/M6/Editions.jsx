@@ -58,8 +58,15 @@ async function lire(chemin) {
   return r
 }
 
+const GROUPES = [
+  ['EVALUATOR', 'Évaluateurs'],
+  ['ORGANIZER', "Comité d'organisation"],
+  ['VOLUNTEER', 'Bénévoles'],
+]
+
 function Editions() {
   const [resume, setResume] = useState(null)
+  const [attestations, setAttestations] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [encours, setEncours] = useState(null)
 
@@ -69,6 +76,10 @@ function Editions() {
       .then((r) => r.json())
       .then((d) => actif && setResume(d))
       .catch((e) => actif && setErreur(e.message))
+    lire('attestations/')
+      .then((r) => r.json())
+      .then((d) => actif && setAttestations(d.attestations))
+      .catch(() => actif && setAttestations([]))
     return () => {
       actif = false
     }
@@ -153,6 +164,58 @@ function Editions() {
             </article>
           )
         })}
+      </section>
+
+      <section className="editions-attestations" aria-label="Attestations">
+        <h2 className="editions-section-titre">Attestations</h2>
+        <p className="editions-section-aide">
+          Chaque attestation porte un QR code vérifiable publiquement. Les évaluateurs
+          apparaissent quand toutes leurs évaluations sont rendues ; le comité d'organisation
+          et les bénévoles sont déclarés par l'organisateur.
+        </p>
+
+        {attestations && attestations.length === 0 && (
+          <p className="editions-vide">Aucune attestation disponible pour le moment.</p>
+        )}
+
+        {attestations &&
+          GROUPES.map(([kind, titre]) => {
+            const personnes = attestations.filter((a) => a.kind === kind)
+            if (personnes.length === 0) return null
+            return (
+              <div className="editions-groupe" key={kind}>
+                <h3>
+                  {titre} <span>({personnes.length})</span>
+                </h3>
+                <ul className="editions-personnes">
+                  {personnes.map((p) => {
+                    const cle = `${p.kind}-${p.ref_id}`
+                    return (
+                      <li className="editions-personne" key={cle}>
+                        <div>
+                          <strong>{p.name}</strong>
+                          <span>{p.role}</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={p.revoked || encours !== null}
+                          onClick={() =>
+                            telecharger({
+                              cle,
+                              chemin: `attestations/${p.kind}/${p.ref_id}.pdf`,
+                              fichier: `attestation-${p.name.replace(/[^\p{L}\p{N}]+/gu, '-')}.pdf`,
+                            })
+                          }
+                        >
+                          {p.revoked ? 'Révoquée' : encours === cle ? 'Génération…' : 'Attestation (PDF)'}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )
+          })}
       </section>
     </main>
   )
