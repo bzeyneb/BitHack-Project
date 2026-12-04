@@ -258,6 +258,35 @@ def verify(request, reference):
     )
 
 
+@limiter("statut", 120, 600)
+def registration_status(request, reference):
+    """Etat d'une inscription : ce que le participant peut telecharger."""
+    try:
+        reg = Registration.objects.select_related("event", "category").get(
+            reference=reference
+        )
+    except (Registration.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    paye = reg.payment_status == Registration.PaymentStatus.PAID
+    present = Attendance.objects.filter(registration=reg).exists()
+    return JsonResponse(
+        {
+            "reference": str(reg.reference),
+            "full_name": reg.full_name,
+            "category": reg.category.get_name_display(),
+            "event": reg.event.title,
+            "amount": str(reg.amount),
+            "payment_status": reg.payment_status,
+            "receipt_available": paye,
+            "badge_available": paye,
+            "present": present,
+            "certificate_available": present and attestation_ouverte(reg.event),
+            "event_end": reg.event.end_date.isoformat(),
+        }
+    )
+
+
 def badge(request, reference):
     try:
         reg = Registration.objects.get(reference=reference)
