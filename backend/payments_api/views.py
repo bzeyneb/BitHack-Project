@@ -484,6 +484,14 @@ ECHECS_ATS_MAX = 10  # tentatives de connexion ratees autorisees
 ECHECS_ATS_FENETRE = 900  # par periode de 15 minutes
 
 
+def _est_personnel_accueil(user):
+    """ATS (groupe A3), ou benevole (groupe A1) explicitement affecte a un evenement."""
+    groupes = set(user.groups.values_list("name", flat=True))
+    if "A3" in groupes:
+        return True
+    return "A1" in groupes and EventATS.objects.filter(user=user).exists()
+
+
 def ats_required(view):
     """Reserve une vue aux comptes du groupe ATS (jeton dans l'en-tete Authorization)."""
 
@@ -498,7 +506,7 @@ def ats_required(view):
             user = User.objects.get(pk=data["uid"], is_active=True)
         except (signing.BadSignature, User.DoesNotExist, KeyError):
             return JsonResponse({"error": "Authentification requise"}, status=401)
-        if not user.groups.filter(name="A3").exists():
+        if not _est_personnel_accueil(user):
             return JsonResponse({"error": "Acces reserve a l'ATS"}, status=403)
         request.ats_user = user
         return view(request, *args, **kwargs)
@@ -523,7 +531,7 @@ def ats_login(request):
 
     user = authenticate(request, username=identifiant,
                         password=body.get("password"))
-    if user is None or not user.groups.filter(name="A3").exists():
+    if user is None or not _est_personnel_accueil(user):
         _compter(cle_echecs, ECHECS_ATS_FENETRE)
         return JsonResponse({"error": "Identifiants invalides"}, status=401)
 

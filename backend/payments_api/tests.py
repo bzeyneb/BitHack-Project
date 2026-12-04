@@ -467,3 +467,52 @@ class RegleInscriptionTests(BaseTest):
         for i in range(3):
             r = self.inscrire_via_api(email=f"l{i}@test.dz")
             self.assertEqual(r.status_code, 201)
+
+
+class BenevoleTests(BaseTest):
+    def benevole(self, nom="benevole", affecte=True):
+        u = User.objects.create_user(nom, password=MOT_DE_PASSE)
+        groupe, _ = Group.objects.get_or_create(name="A1")
+        u.groups.add(groupe)
+        if affecte:
+            EventATS.objects.create(event=self.evenement, user=u)
+        return u
+
+    def test_benevole_affecte_se_connecte_et_pointe(self):
+        benevole = self.benevole()
+        reg = self.inscrire(statut=Registration.PaymentStatus.PAID)
+        jeton = self.jeton("benevole")
+
+        r = self.post_json(
+            f"/api/payments/registrations/{reg.reference}/check-in/",
+            **self.en_tete(jeton),
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Attendance.objects.get(
+            registration=reg).checked_by, benevole)
+
+    def test_etudiant_non_affecte_ne_peut_pas_se_connecter(self):
+        self.benevole(affecte=False)
+        r = self.post_json(
+            "/api/payments/ats/login/",
+            {"username": "benevole", "password": MOT_DE_PASSE},
+        )
+        self.assertEqual(r.status_code, 401)
+
+    def test_benevole_ne_pointe_pas_un_autre_evenement(self):
+        self.benevole()
+        autre = Registration.objects.create(
+            event=self.autre_evenement,
+            full_name="Autre Evenement",
+            email="autre@test.dz",
+            category=self.categorie,
+            amount=self.categorie.price,
+            payment_status=Registration.PaymentStatus.PAID,
+        )
+        r = self.post_json(
+            f"/api/payments/registrations/{autre.reference}/check-in/",
+            **self.en_tete(self.jeton("benevole")),
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(Attendance.objects.filter(
+            registration=autre).exists())
