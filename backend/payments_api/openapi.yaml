@@ -1,0 +1,691 @@
+openapi: 3.0.3
+info:
+  title: API Inscriptions, paiement, badges et attestations (M4 et M5)
+  version: "1.0.0"
+  description: |
+    API du module `payments_api` : inscription par catégorie, paiement simulé
+    (passerelle SATIM/CIB/Dahabia simulée), reçu, badge, pointage ATS,
+    attestation de participation et pages publiques de vérification.
+
+    **Paiement simulé** : aucune donnée de carte n'est envoyée ni stockée.
+    Le champ `outcome` de la route `pay` force un succès ou un échec.
+    La passerelle confirme un paiement par le webhook signé (HMAC-SHA256).
+
+    **Limitation des requêtes** : les routes `register`, `pay`, `webhook`
+    et `status` répondent `429` au-delà du quota par adresse IP et par fenêtre.
+servers:
+  - url: /api/payments
+    description: Préfixe de toutes les routes
+tags:
+  - name: Inscription (M4)
+  - name: Paiement (M4)
+  - name: Documents (M4 et M5)
+  - name: ATS (M5)
+  - name: Vérification publique (M5)
+
+paths:
+  /events/{event_id}/categories/:
+    get:
+      tags: [Inscription (M4)]
+      summary: Catégories d'inscription et tarifs d'un événement
+      description: Le tarif dépend de la catégorie (communicant, auditeur, étudiant). Seules les catégories actives sont listées.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Liste des catégories actives
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /events/{event_id}/register/:
+    post:
+      tags: [Inscription (M4)]
+      summary: S'inscrire à un événement
+      description: |
+        Crée une inscription « en attente de paiement ». Le montant est lu côté
+        serveur depuis la catégorie, jamais depuis le client. Un même email ne
+        peut s'inscrire qu'une fois par événement.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email, category_id]
+              properties:
+                full_name:
+                  type: string
+                  example: Amina Benali
+                email:
+                  type: string
+                  format: email
+                  example: amina@example.dz
+                category_id:
+                  type: integer
+                  example: 1
+      responses:
+        "201":
+          description: Inscription créée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reference:
+                    type: string
+                    format: uuid
+                  amount:
+                    type: string
+                    example: "3000.00"
+                  payment_status:
+                    $ref: "#/components/schemas/PaymentStatus"
+        "400":
+          description: JSON invalide, nom manquant, email invalide ou catégorie invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Cet email est déjà inscrit à cet événement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /registrations/{reference}/pay/:
+    post:
+      tags: [Paiement (M4)]
+      summary: Payer une inscription (passerelle simulée)
+      description: |
+        Simule le retour de la passerelle. Un **échec** laisse l'inscription
+        « en attente de paiement » : le paiement peut être relancé, sans
+        doublon d'inscription. Une inscription déjà payée est refusée (409),
+        donc un seul paiement réussi par inscription.
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                outcome:
+                  type: string
+                  enum: [success, fail]
+                  default: success
+                  description: "`fail` force un échec, toute autre valeur donne un succès."
+      responses:
+        "200":
+          description: Résultat du paiement simulé
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transaction_ref:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [SUCCESS, FAILED]
+                  payment_status:
+                    $ref: "#/components/schemas/PaymentStatus"
+        "400":
+          description: JSON invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+        "409":
+          description: Inscription déjà payée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /webhook/:
+    post:
+      tags: [Paiement (M4)]
+      summary: Webhook de confirmation de paiement (idempotent)
+      description: |
+        Appel serveur à serveur de la passerelle simulée. Le corps JSON doit
+        être signé : l'en-tête `X-Signature` contient le HMAC-SHA256
+        (hexadécimal) du corps brut, avec le secret `PAYMENT_WEBHOOK_SECRET`.
+        Sans secret configuré, la route répond 503.
+
+        **Idempotence** : un événement répété ne change rien
+        (`already_processed: true`). Une confirmation `SUCCESS` tardive après
+        un échec est acceptée ; la base interdit deux paiements réussis pour
+        une même inscription.
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+          description: HMAC-SHA256 hexadécimal du corps de la requête
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaction_ref, status]
+              properties:
+                transaction_ref:
+                  type: string
+                  format: uuid
+                status:
+                  type: string
+                  enum: [SUCCESS, FAILED]
+      responses:
+        "200":
+          description: Événement reçu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: boolean
+                  already_processed:
+                    type: boolean
+                  status:
+                    type: string
+                    enum: [PENDING, SUCCESS, FAILED]
+        "400":
+          description: JSON ou statut invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Signature invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Transaction introuvable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: Webhook non configuré (secret absent)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /registrations/{reference}/status/:
+    get:
+      tags: [Inscription (M4)]
+      summary: État d'une inscription et documents disponibles
+      description: Utilisé par la page « Mon inscription ». L'attestation n'est disponible que si la personne est pointée présente et que l'événement est terminé.
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          description: État de l'inscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationStatus"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /registrations/{reference}/receipt/:
+    get:
+      tags: [Documents (M4 et M5)]
+      summary: Reçu de paiement (PDF)
+      description: PDF avec montant, date, référence de transaction et QR Code de vérification.
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "404":
+          description: Inscription introuvable ou aucun paiement réussi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /registrations/{reference}/badge/:
+    get:
+      tags: [Documents (M4 et M5)]
+      summary: Badge nominatif (PDF avec QR Code)
+      description: Réservé aux inscriptions payées. Le QR Code pointe vers la page publique de vérification de l'inscription.
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "403":
+          description: Paiement requis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+
+  /registrations/{reference}/certificate/:
+    get:
+      tags: [Documents (M4 et M5)]
+      summary: Attestation de participation (PDF avec QR Code)
+      description: |
+        Délivrée seulement aux participants pointés présents, **après la fin de
+        l'événement** (règle IN-05). La variable `ATTESTATION_APRES_FIN=false`
+        la délivre dès le pointage (démonstration).
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "403":
+          description: Présence non confirmée, événement non terminé ou attestation révoquée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+
+  /registrations/{reference}/verify/:
+    get:
+      tags: [Vérification publique (M5)]
+      summary: Vérifier une inscription (QR du reçu et du badge)
+      description: "Page publique : renvoie seulement le nom, la catégorie, l'événement et le statut de paiement."
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          description: Inscription trouvée (`valid` est vrai si le paiement est confirmé)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                  full_name:
+                    type: string
+                  category:
+                    type: string
+                  event:
+                    type: string
+                  payment_status:
+                    $ref: "#/components/schemas/PaymentStatus"
+        "404":
+          description: Inscription introuvable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                    example: false
+
+  /certificates/{code}/verify/:
+    get:
+      tags: [Vérification publique (M5)]
+      summary: Vérifier l'authenticité d'une attestation (QR de l'attestation)
+      description: "Page publique : renvoie seulement le nom, l'événement et la date de délivrance."
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Code de vérification inscrit dans le QR Code de l'attestation
+      responses:
+        "200":
+          description: Attestation trouvée (`valid` est faux si elle est révoquée)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                  full_name:
+                    type: string
+                  event:
+                    type: string
+                  issued_at:
+                    type: string
+                    format: date-time
+        "404":
+          description: Attestation introuvable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                    example: false
+
+  /ats/login/:
+    post:
+      tags: [ATS (M5)]
+      summary: Connexion du personnel ATS
+      description: |
+        Réservé aux utilisateurs du groupe `ATS`. Renvoie un jeton signé valable
+        8 heures, à envoyer dans `Authorization: Bearer <jeton>`.
+        Après 10 échecs en 15 minutes pour un même identifiant, la connexion est
+        bloquée (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Connexion réussie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  username:
+                    type: string
+        "400":
+          description: Requête invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Identifiants invalides
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Trop de tentatives, réessayer dans 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /registrations/{reference}/check-in/:
+    post:
+      tags: [ATS (M5)]
+      summary: Pointer un participant à l'entrée (scan du badge)
+      description: |
+        Confirme l'inscription **et le paiement**. Le compte ATS doit être
+        affecté à l'événement. Un second pointage renvoie `already_checked_in: true`
+        sans créer de doublon.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          description: Présence enregistrée (ou déjà enregistrée)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  full_name:
+                    type: string
+                  category:
+                    type: string
+                  payment_status:
+                    $ref: "#/components/schemas/PaymentStatus"
+                  already_checked_in:
+                    type: boolean
+                  checked_at:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Compte non ATS, non affecté à l'événement, ou paiement non confirmé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+
+  /ats/events/:
+    get:
+      tags: [ATS (M5)]
+      summary: Événements auxquels le compte ATS est affecté
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Liste des événements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    title:
+                      type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Accès réservé à l'ATS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /ats/events/{event_id}/registrations/:
+    get:
+      tags: [ATS (M5)]
+      summary: Liste des inscrits et statistiques présents / inscrits
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Statistiques et liste des inscrits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stats:
+                    type: object
+                    properties:
+                      registered:
+                        type: integer
+                      paid:
+                        type: integer
+                      present:
+                        type: integer
+                  registrations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        reference:
+                          type: string
+                          format: uuid
+                        full_name:
+                          type: string
+                        email:
+                          type: string
+                        category:
+                          type: string
+                        payment_status:
+                          $ref: "#/components/schemas/PaymentStatus"
+                        present:
+                          type: boolean
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Compte non ATS ou non affecté à cet événement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /ats/events/{event_id}/export/:
+    get:
+      tags: [ATS (M5)]
+      summary: Export CSV de la liste des inscrits
+      description: Fichier CSV (séparateur `;`, UTF-8 avec BOM). Les cellules commençant par `=`, `+`, `-` ou `@` sont neutralisées contre l'injection de formules.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Fichier CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Compte non ATS ou non affecté à cet événement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Jeton signé obtenu par `/ats/login/` (valable 8 heures)
+
+  parameters:
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        type: integer
+    Reference:
+      name: reference
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Référence de l'inscription (indiquée sur le reçu)
+
+  responses:
+    Pdf:
+      description: Document PDF
+      content:
+        application/pdf:
+          schema:
+            type: string
+            format: binary
+    RegistrationNotFound:
+      description: Inscription introuvable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Authentification requise (jeton absent, invalide ou expiré)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Trop de requêtes, réessayer plus tard
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    PaymentStatus:
+      type: string
+      enum: [PENDING, PAID, FAILED]
+      description: "PENDING = en attente de paiement (y compris après un échec)"
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          enum: [PRESENTER, AUDITOR, STUDENT]
+        label:
+          type: string
+          example: Auditeur
+        price:
+          type: string
+          example: "3000.00"
+    RegistrationStatus:
+      type: object
+      properties:
+        reference:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        category:
+          type: string
+        event:
+          type: string
+        amount:
+          type: string
+        payment_status:
+          $ref: "#/components/schemas/PaymentStatus"
+        receipt_available:
+          type: boolean
+        badge_available:
+          type: boolean
+        present:
+          type: boolean
+        certificate_available:
+          type: boolean
+        event_end:
+          type: string
+          format: date-time
