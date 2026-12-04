@@ -22,7 +22,7 @@ from .download_security import (
     DOWNLOAD_TOKEN_MAX_AGE,
 )
 from django.db.models import Prefetch, Count, Q, Avg
-
+from .throttles import AnonymityCheckThrottle
 from decimal import Decimal, ROUND_HALF_UP
 
 from .serializers import (
@@ -153,9 +153,78 @@ class SubmissionViewSet(viewsets.ModelViewSet):
             {
                 "message": "Communication soumise avec succès.",
                 "submission": response_serializer.data,
+                "anonymity_report": serializer.anonymity_report,
             },
-            status=status.HTTP_201_CREATED
+            status=status.HTTP_201_CREATED,
+            headers={
+                "Cache-Control": "private, no-store"
+            }
         )
+         # Preliminary anonymity analysis
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="check-anonymity",
+        throttle_classes=[AnonymityCheckThrottle]
+    )
+    def check_anonymity(self, request):
+
+        # Handle multipart form data
+        if hasattr(request.data, "getlist"):
+            data = {
+                key: request.data.get(key)
+                for key in request.data.keys()
+            }
+        else:
+            data = request.data.copy()
+
+        # Decode authors sent as JSON
+        authors = data.get("authors")
+
+        if isinstance(authors, str):
+
+            try:
+                data["authors"] = json.loads(authors)
+
+            except (ValueError, TypeError):
+                raise ValidationError({
+                    "authors": "Format JSON invalide."
+                })
+
+        # Enable preliminary analysis on the server only
+        context = self.get_serializer_context()
+
+        context["anonymity_check_only"] = True
+
+        serializer = SubmissionCreateSerializer(
+            data=data,
+            context=context
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        report = serializer.anonymity_report
+
+        # No serializer.save() here
+        response = Response(
+            {
+                "analysis_completed": True,
+                "can_submit": (
+                    report["risk_level"] != "HIGH"
+                ),
+                "anonymity_report": report,
+                "message": (
+                    "Analyse préliminaire terminée. "
+                    "Une nouvelle vérification sera effectuée "
+                    "lors de la soumission finale."
+                )
+            },
+            status=status.HTTP_200_OK
+        )
+
+        response["Cache-Control"] = "private, no-store"
+
+        return response
 
     # Submission receipt
     @action(detail=True, methods=["get"])

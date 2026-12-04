@@ -6,6 +6,7 @@ from rest_framework import serializers
 from .services import decide_submission
 from events.models import Event, Theme
 from .pdf_security import sanitize_anonymous_pdf
+from .anonymity_guard import analyze_anonymity
 from .services import create_submission
 from accounts.models import Institution
 from .models import (
@@ -125,14 +126,10 @@ class SubmissionCreateSerializer(serializers.ModelSerializer):
 
         return file
 
-    # Validate and sanitize anonymous PDF
+            # Validate anonymous PDF format
     def validate_anonymous_file(self, file):
 
-        file = self.validate_pdf(file)
-
-        sanitized_file = sanitize_anonymous_pdf(file)
-
-        return sanitized_file
+        return self.validate_pdf(file)
 
     # Validate business rules
     def validate(self, attrs):
@@ -171,8 +168,45 @@ class SubmissionCreateSerializer(serializers.ModelSerializer):
                 "event": "La date limite de soumission est dépassée."
             })
 
-        return attrs
+        # Smart Anonymity Guard
+        try:
+            anonymity_report = analyze_anonymity(
+                original_file=attrs["original_file"],
+                anonymous_file=attrs["anonymous_file"],
+                authors=attrs["authors"]
+            )
 
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({
+                "anonymous_file": exc.detail
+            }) from exc
+
+                 # Keep the analysis report
+        self.anonymity_report = anonymity_report
+
+        # Preliminary analysis does not create a submission
+        if self.context.get("anonymity_check_only", False):
+            return attrs
+
+        # Block submissions with high anonymity risk
+        if anonymity_report["risk_level"] == "HIGH":
+
+            errors = [
+                finding["message"]
+                for finding in anonymity_report["findings"]
+                if finding["severity"] == "HIGH"
+            ]
+
+            raise serializers.ValidationError({
+                "anonymous_file": errors
+            })
+
+        # Sanitize only after anonymity verification
+        attrs["anonymous_file"] = sanitize_anonymous_pdf(
+            attrs["anonymous_file"]
+        )
+
+        return attrs
     # Create submission using the service layer
     def create(self, validated_data):
 

@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { authorApi } from '../../api/m3Api'
+import AnonymityGuard from '../../components/AnonymityGuard'
 import '../../styles/m3.css'
 import '../../styles/submission-wizard.css'
 
@@ -60,6 +61,19 @@ export default function SubmissionWizard({ event, onClose }) {
 
   const [originalFile, setOriginalFile] = useState(null)
   const [anonymousFile, setAnonymousFile] = useState(null)
+  // Smart Anonymity Guard
+  const [anonymityReport, setAnonymityReport] = useState(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
+
+  const analysisController = useRef(null)
+
+  const canContinueAnonymity =
+    !analyzing &&
+    !analysisError &&
+    ['LOW', 'MEDIUM'].includes(
+      anonymityReport?.risk_level
+    )
 
   const [confirmed, setConfirmed] = useState(false)
   const [anonymized, setAnonymized] = useState(false)
@@ -103,7 +117,26 @@ export default function SubmissionWizard({ event, onClose }) {
     setRetry(previous => previous + 1)
   }
 
+  useEffect(() => {
+    return () => {
+      analysisController.current?.abort()
+      analysisController.current = null
+    }
+  }, [])
+
+  function resetAnonymityAnalysis() {
+    analysisController.current?.abort()
+    analysisController.current = null
+
+    setAnonymityReport(null)
+    setAnalysisError('')
+    setAnalyzing(false)
+    setAnonymized(false)
+    setConfirmed(false)
+  }
+
   function updateArticle(field, value) {
+    resetAnonymityAnalysis()
     setArticle(previous => ({
       ...previous,
       [field]: value,
@@ -111,6 +144,7 @@ export default function SubmissionWizard({ event, onClose }) {
   }
 
   function updateAuthor(index, field, value) {
+    resetAnonymityAnalysis()
     setAuthors(previous =>
       previous.map((author, position) =>
         position === index
@@ -121,6 +155,7 @@ export default function SubmissionWizard({ event, onClose }) {
   }
 
   function addAuthor() {
+    resetAnonymityAnalysis()
     setAuthors(previous => [
       ...previous,
       emptyAuthor(),
@@ -129,6 +164,7 @@ export default function SubmissionWizard({ event, onClose }) {
 
   function removeAuthor(index) {
     if (index === 0) return
+    resetAnonymityAnalysis()
 
     setAuthors(previous =>
       previous.filter((_, position) => position !== index)
@@ -237,7 +273,14 @@ export default function SubmissionWizard({ event, onClose }) {
     return messages
   }
 
-  function nextStep() {
+    function nextStep() {
+    if (step === 2 && !canContinueAnonymity) {
+      setErrors([
+        'Veuillez effectuer une analyse d’anonymat valide.'
+      ])
+      return
+    }
+
     const messages = validateStep(step)
 
     setErrors(messages)
@@ -252,8 +295,109 @@ export default function SubmissionWizard({ event, onClose }) {
     setStep(previous => Math.max(previous - 1, 0))
   }
 
-  async function handleSubmit() {
+    function buildSubmissionPayload() {
+    return {
+      event: event.id,
+      theme: Number(article.theme),
+      title: article.title.trim(),
+      abstract: article.abstract.trim(),
+      keywords: article.keywords.trim(),
+
+      authors: authors.map((author, index) => ({
+        full_name: author.full_name.trim(),
+        email: author.email.trim().toLowerCase(),
+        institution: Number(author.institution),
+        author_order: index + 1,
+      })),
+
+      original_file: originalFile,
+      anonymous_file: anonymousFile,
+    }
+  }
+
+  async function handleAnalyzeAnonymity() {
+    if (analysisController.current || submitting) return
+
+    for (let index = 0; index <= 2; index++) {
+      const messages = validateStep(index)
+
+      if (messages.length > 0) {
+        setStep(index)
+        setErrors(messages)
+        return
+      }
+    }
+
+    const controller = new AbortController()
+
+    analysisController.current = controller
+
+    setAnalyzing(true)
+    setAnonymityReport(null)
+    setAnalysisError('')
+    setErrors([])
+    setAnonymized(false)
+    setConfirmed(false)
+
+    try {
+      const response = await authorApi.checkAnonymity(
+        buildSubmissionPayload(),
+        controller.signal
+      )
+
+      if (
+        controller.signal.aborted ||
+        analysisController.current !== controller
+      ) {
+        return
+      }
+
+      setAnonymityReport(response.anonymity_report)
+
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        analysisController.current !== controller
+      ) {
+        return
+      }
+
+      const details = error.details
+
+      if (error.status === 429) {
+        setAnalysisError(
+          'Trop de tentatives. Réessayez dans une minute.'
+        )
+      } else if (details?.anonymous_file) {
+        const messages = details.anonymous_file
+
+        setAnalysisError(
+          Array.isArray(messages)
+            ? messages.join(' — ')
+            : String(messages)
+        )
+      } else {
+        setAnalysisError(error.message)
+      }
+
+    } finally {
+      if (analysisController.current === controller) {
+        analysisController.current = null
+        setAnalyzing(false)
+      }
+    }
+  }
+
+    async function handleSubmit() {
     if (submitLock.current || result) return
+
+    if (!canContinueAnonymity) {
+      setStep(2)
+      setErrors([
+        'Une analyse d’anonymat valide est obligatoire.'
+      ])
+      return
+    }
 
     for (let index = 0; index < STEPS.length; index++) {
       const messages = validateStep(index)
@@ -270,27 +414,28 @@ export default function SubmissionWizard({ event, onClose }) {
     setErrors([])
 
     try {
-      const response = await authorApi.createSubmission({
-        event: event.id,
-        theme: Number(article.theme),
-        title: article.title.trim(),
-        abstract: article.abstract.trim(),
-        keywords: article.keywords.trim(),
+      const response = await authorApi.createSubmission(
+        buildSubmissionPayload()
+      )
 
-        authors: authors.map((author, index) => ({
-          full_name: author.full_name.trim(),
-          email: author.email.trim().toLowerCase(),
-          institution: Number(author.institution),
-          author_order: index + 1,
-        })),
-
-        original_file: originalFile,
-        anonymous_file: anonymousFile,
-      })
-
+      setAnonymityReport(response.anonymity_report)
       setResult(response.submission)
+
     } catch (error) {
       const details = error.details
+
+      if (details?.anonymous_file) {
+        resetAnonymityAnalysis()
+        setStep(2)
+
+        setAnalysisError(
+          Array.isArray(details.anonymous_file)
+            ? details.anonymous_file.join(' — ')
+            : String(details.anonymous_file)
+        )
+
+        return
+      }
 
       const messages =
         details &&
@@ -311,12 +456,12 @@ export default function SubmissionWizard({ event, onClose }) {
           ? messages
           : [error.message]
       )
+
     } finally {
       submitLock.current = false
       setSubmitting(false)
     }
   }
-
   async function handleDownloadReceipt() {
     setDownloading(true)
     setDownloadError('')
@@ -766,10 +911,10 @@ export default function SubmissionWizard({ event, onClose }) {
                   <input
                     type="file"
                     accept=".pdf,application/pdf"
-                    onChange={e => {
+                   onChange={e => {
+                      resetAnonymityAnalysis()
                       item.setter(e.target.files?.[0] || null)
-                      setAnonymized(false)
-                    }}
+                     }}
                   />
 
                   {item.file ? (
@@ -783,6 +928,18 @@ export default function SubmissionWizard({ event, onClose }) {
                   )}
                 </label>
               ))}
+
+              <AnonymityGuard
+                report={anonymityReport}
+                loading={analyzing}
+                error={analysisError}
+                disabled={
+                  !originalFile ||
+                  !anonymousFile ||
+                  submitting
+                }
+                onAnalyze={handleAnalyzeAnonymity}
+              />
 
               <div className="m3-wizard-notice">
                 <strong>Confidentialité scientifique</strong>
@@ -882,7 +1039,7 @@ export default function SubmissionWizard({ event, onClose }) {
             <button
               type="button"
               className="m3-btn m3-btn-outline"
-              disabled={step === 0 || submitting}
+              disabled={step === 0 || submitting || analyzing}
               onClick={previousStep}
             >
               ← Précédent
@@ -894,7 +1051,17 @@ export default function SubmissionWizard({ event, onClose }) {
                 className="m3-btn m3-btn-primary"
                 onClick={nextStep}
               >
+              <button
+                type="button"
+                className="m3-btn m3-btn-primary"
+                disabled={
+                  analyzing ||
+                  (step === 2 && !canContinueAnonymity)
+                }
+                onClick={nextStep}
+              >
                 Continuer →
+              </button>
               </button>
             ) : (
               <button

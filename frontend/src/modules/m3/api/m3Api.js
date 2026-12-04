@@ -218,6 +218,37 @@ export const publicApi = {
 // ==========================================
 
 export const authorApi = {
+
+  checkAnonymity(data, signal) {
+    const formData = new FormData()
+
+    formData.append('event', String(data.event))
+    formData.append('theme', String(data.theme))
+    formData.append('title', data.title)
+    formData.append('abstract', data.abstract)
+    formData.append('keywords', data.keywords)
+
+    formData.append(
+      'authors',
+      JSON.stringify(data.authors)
+    )
+
+    formData.append(
+      'original_file',
+      data.original_file
+    )
+
+    formData.append(
+      'anonymous_file',
+      data.anonymous_file
+    )
+
+    return request('/submissions/check-anonymity/', {
+      method: 'POST',
+      body: formData,
+      signal,
+    })
+  },
   listInstitutions(signal) {
     return request('/submission-institutions/', {
       signal,
