@@ -87,26 +87,59 @@ def register(request, event_id):
     )
 
 
-@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+@csrf_exempt
 @require_POST
+@transaction.atomic
 def pay(request, reference):
     try:
         body = json.loads(request.body or b"{}")
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "JSON invalide"}, status=400)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {"error": "JSON invalide"},
+            status=400
+        )
 
+    if not isinstance(body, dict):
+        return JsonResponse(
+            {"error": "Format de requete invalide"},
+            status=400
+        )
+
+    # Validation du resultat simule
+    outcome = body.get("outcome", "success")
+
+    if outcome not in ("success", "fail"):
+        return JsonResponse(
+            {"error": "Outcome invalide"},
+            status=400
+        )
+
+    # Verrouillage de l'inscription
     try:
-        reg = Registration.objects.get(reference=reference)
+        reg = Registration.objects.select_for_update().get(
+            reference=reference
+        )
     except (Registration.DoesNotExist, ValueError):
-        return JsonResponse({"error": "Inscription introuvable"}, status=404)
+        return JsonResponse(
+            {"error": "Inscription introuvable"},
+            status=404
+        )
 
+    # Prevention du double paiement
     if reg.payment_status == Registration.PaymentStatus.PAID:
-        return JsonResponse({"error": "Deja paye"}, status=409)
+        return JsonResponse(
+            {"error": "Deja paye"},
+            status=409
+        )
 
-    # Simulation : "fail" force un echec, sinon succes
-    succes = body.get("outcome", "success") != "fail"
+    # Simulation uniquement : aucune API bancaire
+    succes = outcome == "success"
 
-    payment = Payment.objects.create(registration=reg, amount=reg.amount)
+    payment = Payment(
+        registration=reg,
+        amount=reg.amount
+    )
+
     if succes:
         payment.status = Payment.Status.SUCCESS
         payment.confirmed_at = timezone.now()
@@ -115,8 +148,12 @@ def pay(request, reference):
         payment.status = Payment.Status.FAILED
         payment.failure_reason = "Paiement refuse (simulation)"
         reg.payment_status = Registration.PaymentStatus.FAILED
+
     payment.save()
-    reg.save()
+
+    reg.save(
+        update_fields=["payment_status", "updated_at"]
+    )
 
     return JsonResponse(
         {
