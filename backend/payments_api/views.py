@@ -152,7 +152,8 @@ def pay(request, reference):
     else:
         payment.status = Payment.Status.FAILED
         payment.failure_reason = "Paiement refuse (simulation)"
-        reg.payment_status = Registration.PaymentStatus.FAILED
+        # L'inscription reste « en attente de paiement » : le paiement peut etre relance
+        reg.payment_status = Registration.PaymentStatus.PENDING
     payment.save()
     reg.save()
 
