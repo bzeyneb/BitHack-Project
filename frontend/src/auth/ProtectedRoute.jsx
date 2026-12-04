@@ -11,6 +11,8 @@ export default function ProtectedRoute({
   children,
   allowedRoles = [],
   committeeRequired = false,
+  reviewerRequired = false,
+  presidentRequired = false,
 }) {
   const {
     user,
@@ -19,6 +21,8 @@ export default function ProtectedRoute({
   } = useAuth()
 
   const location = useLocation()
+
+  // Vérification de la session
 
   if (loading) {
     return (
@@ -30,6 +34,8 @@ export default function ProtectedRoute({
     )
   }
 
+  // Redirection vers la connexion
+
   if (!user) {
     return (
       <Navigate
@@ -40,17 +46,42 @@ export default function ProtectedRoute({
     )
   }
 
+  // Vérification des rôles globaux
+
   const roleDenied =
     allowedRoles.length > 0 &&
     !hasRole(...allowedRoles)
 
+  // Accès à l'espace chercheur
+
   const committeeDenied =
     committeeRequired &&
-    !user.has_committee_access
+    user.has_committee_access !== true
 
-  if (roleDenied || committeeDenied) {
+  // Accès à l'espace évaluateur
+
+  const reviewerDenied =
+    reviewerRequired &&
+    user.is_reviewer !== true
+
+  // Accès à l'espace président
+
+  const presidentDenied =
+    presidentRequired &&
+    user.is_committee_president !== true
+
+  const accessDenied =
+    roleDenied ||
+    committeeDenied ||
+    reviewerDenied ||
+    presidentDenied
+
+  // Accès non autorisé
+
+  if (accessDenied) {
     return (
       <section className="scientia-verification-card">
+
         <h2>403 — Accès non autorisé</h2>
 
         <p>
@@ -65,9 +96,12 @@ export default function ProtectedRoute({
         >
           Retour à l'accueil
         </Link>
+
       </section>
     )
   }
+
+  // Accès autorisé
 
   return children
 }

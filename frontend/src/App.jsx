@@ -523,23 +523,25 @@ export default function App() {
               }
             />
 
-            <Route
-              path="evaluateur"
-              element={
-                <ProtectedRoute committeeRequired>
-                  <ReviewerDashboard />
-                </ProtectedRoute>
-              }
-            />
 
-            <Route
-              path="comite"
-              element={
-                <ProtectedRoute committeeRequired>
-                  <PresidentDashboard />
-                </ProtectedRoute>
-              }
-            />
+<Route
+  path="evaluateur"
+  element={
+    <ProtectedRoute reviewerRequired>
+      <ReviewerDashboard />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="comite"
+  element={
+    <ProtectedRoute presidentRequired>
+      <PresidentDashboard />
+    </ProtectedRoute>
+  }
+/>
+
 
 
             {/* Route protégée M5 */}

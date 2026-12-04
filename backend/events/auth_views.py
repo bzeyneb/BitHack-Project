@@ -5,26 +5,21 @@ from django.contrib.auth import authenticate, login, logout
 from django.http import JsonResponse
 from django.views.decorators.csrf import (
     csrf_protect,
-    ensure_csrf_cookie
+    ensure_csrf_cookie,
 )
 from django.views.decorators.http import require_GET, require_POST
 
 
 # ==========================================
-# VÉRIFIER LES DROITS D'ACCÈS
+# VÉRIFIER L'ACCÈS À LA PLATEFORME
 # ==========================================
 
-def has_m1_access(user):
-
-    allowed_roles = ["A2", "N4", "N2", "N3"]
-
-    has_role = user.groups.filter(
-        name__in=allowed_roles
-    ).exists()
-
-    has_invitation = user.committee_memberships.exists()
-
-    return user.is_active and (has_role or has_invitation)
+def has_platform_access(user):
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_active
+    )
 
 
 # ==========================================
@@ -39,6 +34,16 @@ def get_user_data(user):
 
     profile = getattr(user, "profile", None)
 
+    memberships = user.committee_memberships.all()
+
+    accepted_memberships = memberships.filter(
+        invitation_status="ACCEPTED"
+    )
+
+    has_pending_invitations = memberships.filter(
+        invitation_status="PENDING"
+    ).exists()
+
     return {
         "id": user.id,
 
@@ -51,8 +56,21 @@ def get_user_data(user):
         "roles": roles,
 
         "has_committee_access": (
-            user.committee_memberships.exists()
+            accepted_memberships.exists()
+            or has_pending_invitations
         ),
+
+        "has_pending_invitations": (
+            has_pending_invitations
+        ),
+
+        "is_reviewer": accepted_memberships.filter(
+            role="REVIEWER"
+        ).exists(),
+
+        "is_committee_president": accepted_memberships.filter(
+            role="PRESIDENT"
+        ).exists(),
 
         "is_external": bool(
             profile and profile.is_external
@@ -80,7 +98,7 @@ def m1_csrf(request):
 
 
 # ==========================================
-# CONNEXION
+# CONNEXION GLOBALE
 # ==========================================
 
 @require_POST
@@ -111,9 +129,17 @@ def m1_login(request):
             "error": "Identifiants invalides."
         }, status=400)
 
+    username = username.strip()
+
+    if not username or not password:
+
+        return JsonResponse({
+            "error": "Veuillez renseigner vos identifiants."
+        }, status=400)
+
     user = authenticate(
         request,
-        username=username.strip(),
+        username=username,
         password=password
     )
 
@@ -123,16 +149,13 @@ def m1_login(request):
             "error": "Identifiant ou mot de passe incorrect."
         }, status=401)
 
-    # Autoriser les rôles administratifs,
-    # les organisateurs et les chercheurs invités.
+    # Autoriser les comptes actifs de la plateforme.
+    # Les permissions sont contrôlées par chaque module.
 
-    if not has_m1_access(user):
+    if not has_platform_access(user):
 
         return JsonResponse({
-            "error": (
-                "Vous ne disposez pas d'un accès "
-                "à cet espace."
-            )
+            "error": "Accès à la plateforme non autorisé."
         }, status=403)
 
     login(request, user)
@@ -156,7 +179,7 @@ def m1_me(request):
             "error": "Utilisateur non connecté."
         }, status=401)
 
-    if not has_m1_access(request.user):
+    if not has_platform_access(request.user):
 
         return JsonResponse({
             "error": "Accès non autorisé."

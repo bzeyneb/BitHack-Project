@@ -841,3 +841,144 @@
     padding: 20px;
   }
 }
+
+
+/* =========================================
+   SCIENTIA — Authentication navigation
+   ========================================= */
+
+.scientia-logout-button {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scientia-logout-button:hover {
+  background: #ef444420;
+  color: #fca5a5;
+}
+
+.scientia-logout-button:hover svg {
+  color: #fca5a5;
+}
+
+.scientia-logout-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.scientia-sidebar-error {
+  margin: 8px 12px;
+  color: #fca5a5;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* =========================================
+   SCIENTIA — User session header
+   ========================================= */
+
+.scientia-user-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  max-width: 280px;
+}
+
+.scientia-user-avatar {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 15px;
+  font-weight: 750;
+  border: 1px solid #bfdbfe;
+}
+
+.scientia-user-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.scientia-user-details strong {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scientia-user-role {
+  color: #64748b;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scientia-user-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.scientia-user-status > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+}
+
+.scientia-header-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 160ms ease;
+}
+
+.scientia-header-login:hover {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.scientia-header-login:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 3px;
+}
+
+@media (max-width: 1024px) {
+  .scientia-user-profile {
+    max-width: 200px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scientia-header-login {
+    transition: none;
+  }
+}
