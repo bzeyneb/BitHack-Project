@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import './Inscription.css'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
-const EVENT_ID = 1
+const EVENT_ID = Number(new URLSearchParams(window.location.search).get('event')) || 1
 
 
 function Inscription() {
@@ -27,6 +27,7 @@ function Inscription() {
       .then((data) => {
         setCategories(data)
         if (data.length > 0) setCategorieId(String(data[0].id))
+        else setErreur("Aucune inscription n'est ouverte pour cet événement")
       })
       .catch((e) => setErreur(e.message))
   }, [])
