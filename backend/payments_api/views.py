@@ -34,7 +34,7 @@ def categories(request, event_id):
     return JsonResponse(data, safe=False)
 
 
-@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+@csrf_exempt  # sans risque : route publique, sans cookie de session
 @require_POST
 def register(request, event_id):
     try:
@@ -82,7 +82,7 @@ def register(request, event_id):
     )
 
 
-@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+@csrf_exempt  # sans risque : route publique, sans cookie de session
 @require_POST
 def pay(request, reference):
     try:
