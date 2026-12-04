@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import os
@@ -360,6 +361,103 @@ def check_in(request, reference):
             "checked_at": attendance.checked_at.isoformat(),
         }
     )
+
+
+@ats_required
+def ats_events(request):
+    """Evenements auxquels le compte ATS connecte est affecte."""
+    items = EventATS.objects.filter(
+        user=request.ats_user).select_related("event")
+    data = [{"id": a.event_id, "title": a.event.title} for a in items]
+    return JsonResponse(data, safe=False)
+
+
+@ats_required
+def ats_registrations(request, event_id):
+    """Liste des inscrits d'un evenement, avec paiement et presence."""
+    if not EventATS.objects.filter(event_id=event_id, user=request.ats_user).exists():
+        return JsonResponse(
+            {"error": "Vous n'etes pas affecte a cet evenement"}, status=403
+        )
+
+    regs = (
+        Registration.objects.filter(event_id=event_id)
+        .select_related("category")
+        .order_by("full_name")
+    )
+    presents = set(
+        Attendance.objects.filter(registration__event_id=event_id).values_list(
+            "registration_id", flat=True
+        )
+    )
+    rows = [
+        {
+            "reference": str(r.reference),
+            "full_name": r.full_name,
+            "email": r.email,
+            "category": r.category.get_name_display(),
+            "payment_status": r.payment_status,
+            "present": r.pk in presents,
+        }
+        for r in regs
+    ]
+    stats = {
+        "registered": len(rows),
+        "paid": sum(
+            1 for r in regs if r.payment_status == Registration.PaymentStatus.PAID
+        ),
+        "present": sum(1 for x in rows if x["present"]),
+    }
+    return JsonResponse({"stats": stats, "registrations": rows})
+
+
+def _cellule_csv(valeur):
+    """Neutralise les formules (= + - @) pour qu'Excel ne les execute pas."""
+    texte = str(valeur)
+    if texte[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        texte = "'" + texte
+    return texte
+
+
+@ats_required
+def ats_export_csv(request, event_id):
+    """Export CSV de la liste des inscrits (IN-06)."""
+    if not EventATS.objects.filter(event_id=event_id, user=request.ats_user).exists():
+        return JsonResponse(
+            {"error": "Vous n'etes pas affecte a cet evenement"}, status=403
+        )
+
+    regs = (
+        Registration.objects.filter(event_id=event_id)
+        .select_related("category")
+        .order_by("full_name")
+    )
+    presents = set(
+        Attendance.objects.filter(registration__event_id=event_id).values_list(
+            "registration_id", flat=True
+        )
+    )
+
+    reponse = HttpResponse(content_type="text/csv; charset=utf-8")
+    reponse["Content-Disposition"] = (
+        f'attachment; filename="inscrits-evenement-{event_id}.csv"'
+    )
+    reponse.write("\ufeff")  # pour que les accents s'affichent bien dans Excel
+    ecrivain = csv.writer(reponse, delimiter=";")
+    ecrivain.writerow(["Reference", "Nom", "Email",
+                      "Categorie", "Paiement", "Present"])
+    for r in regs:
+        ecrivain.writerow(
+            [
+                _cellule_csv(r.reference),
+                _cellule_csv(r.full_name),
+                _cellule_csv(r.email),
+                _cellule_csv(r.category.get_name_display()),
+                _cellule_csv(r.payment_status),
+                "oui" if r.pk in presents else "non",
+            ]
+        )
+    return reponse
 
 
 def verify_certificate(request, code):

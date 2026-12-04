@@ -11,4 +11,8 @@ urlpatterns = [
     path("registrations/<uuid:reference>/check-in/", views.check_in),
     path("registrations/<uuid:reference>/certificate/", views.certificate),
     path("certificates/<uuid:code>/verify/", views.verify_certificate),
+    path("ats/login/", views.ats_login),
+    path("ats/events/", views.ats_events),
+    path("ats/events/<int:event_id>/registrations/", views.ats_registrations),
+    path("ats/events/<int:event_id>/export/", views.ats_export_csv),
 ]
