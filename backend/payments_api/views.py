@@ -22,7 +22,7 @@ from reportlab.pdfgen import canvas
 
 from documents.models import Attendance, Document
 from registrations.models import RegistrationCategory, Registration, Payment
-from .models import EventATS, EventConfig, RegistrationInfo
+from .models import CategoryOnlinePrice, EventATS, EventConfig, RegistrationInfo
 import hashlib
 import hmac
 
@@ -73,12 +73,22 @@ def limiter(nom, maximum, fenetre):
     return decorateur
 
 
+def _tarif(category, mode):
+    """Tarif de la categorie selon le mode (RG-09) : le tarif en ligne peut differer."""
+    if mode == RegistrationInfo.Mode.ONLINE:
+        en_ligne = CategoryOnlinePrice.objects.filter(category=category).first()
+        if en_ligne is not None:
+            return en_ligne.price
+    return category.price
+
+
 def categories(request, event_id):
     items = RegistrationCategory.objects.filter(
         event_id=event_id, is_active=True)
     data = [
         {"id": c.id, "name": c.name, "label": c.get_name_display(),
-         "price": str(c.price)}
+         "price": str(_tarif(c, RegistrationInfo.Mode.ONSITE)),
+         "online_price": str(_tarif(c, RegistrationInfo.Mode.ONLINE))}
         for c in items
     ]
     return JsonResponse(data, safe=False)
@@ -148,8 +158,18 @@ def register(request, event_id):
                 full_name=full_name,
                 email=email,
                 category=category,
-                amount=category.price,
+                amount=_tarif(category, mode),
             )
+            if reg.amount == 0:
+                # RG-09 : inscription gratuite, confirmee sans paiement
+                Payment.objects.create(
+                    registration=reg,
+                    amount=0,
+                    status=Payment.Status.SUCCESS,
+                    confirmed_at=timezone.now(),
+                )
+                reg.payment_status = Registration.PaymentStatus.PAID
+                reg.save()
             info = RegistrationInfo.objects.create(
                 registration=reg, mode=mode, consent_at=timezone.now()
             )

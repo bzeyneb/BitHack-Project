@@ -5,6 +5,7 @@ import LienEnLigne from './LienEnLigne'
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
 const EVENT_ID = Number(new URLSearchParams(window.location.search).get('event')) || 1
 
+const formaterPrix = (prix) => (Number(prix) === 0 ? 'Gratuit' : `${prix} DA`)
 
 function Inscription() {
   const [categories, setCategories] = useState([])
@@ -17,6 +18,7 @@ function Inscription() {
   const [erreur, setErreur] = useState(null)
   const [reference, setReference] = useState(null)
   const [jeton, setJeton] = useState(null)
+  const [montant, setMontant] = useState(null)
   const [paiement, setPaiement] = useState(null)
   const [carte, setCarte] = useState('')
   const [expiration, setExpiration] = useState('')
@@ -37,6 +39,11 @@ function Inscription() {
   }, [])
 
   const categorie = categories.find((c) => String(c.id) === categorieId)
+  const prixAffiche = categorie
+    ? mode === 'ONLINE'
+      ? categorie.online_price ?? categorie.price
+      : categorie.price
+    : null
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -60,6 +67,8 @@ function Inscription() {
       }
       setReference(data.reference)
       setJeton(data.personal_token || null)
+      setMontant(data.amount)
+      setPaiement(data.payment_status)
       setEnvoye(true)
     } catch {
       setErreur('Serveur injoignable')
@@ -124,7 +133,7 @@ function Inscription() {
       <div className="inscription">
         <h2>Inscription enregistrée</h2>
         <p>
-          {nom}, catégorie {categorie.label} : {categorie.price} DA
+          {nom}, catégorie {categorie.label} : {formaterPrix(montant)}
         </p>
         <p style={{ margin: 0, color: '#6b7280' }}>
           Participation {mode === 'ONLINE' ? 'en ligne' : 'en présentiel'}
@@ -208,7 +217,7 @@ function Inscription() {
               Simulation : la carte 4000 0000 0000 0002 est refusée, toute autre carte est acceptée.
             </p>
 
-            <button type="submit">Payer {categorie.price} DA</button>
+            <button type="submit">Payer {formaterPrix(montant)}</button>
           </form>
         )}
       </div>
@@ -238,7 +247,7 @@ function Inscription() {
         <option value="ONLINE">En ligne</option>
       </select>
 
-      <p className="tarif">Tarif : <strong>{categorie?.price} DA</strong></p>
+      <p className="tarif">Tarif : <strong>{formaterPrix(prixAffiche)}</strong></p>
 
       <label className="consentement" htmlFor="consentement">
         <input
