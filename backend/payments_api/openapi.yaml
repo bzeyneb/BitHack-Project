@@ -21,6 +21,7 @@ tags:
   - name: Paiement (M4)
   - name: Documents (M4 et M5)
   - name: ATS (M5)
+  - name: Consultation des rôles (M4)
   - name: Vérification publique (M5)
 
 paths:
@@ -392,7 +393,7 @@ paths:
       tags: [ATS (M5)]
       summary: Connexion du personnel ATS
       description: |
-        Réservé aux utilisateurs du groupe `ATS`. Renvoie un jeton signé valable
+        Réservé aux utilisateurs du groupe `A3` (personnel ATS). Renvoie un jeton signé valable
         8 heures, à envoyer dans `Authorization: Bearer <jeton>`.
         Après 10 échecs en 15 minutes pour un même identifiant, la connexion est
         bloquée (429).
@@ -588,8 +589,78 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /org/events/{event_id}/registrations/:
+    get:
+      tags: [Consultation des rôles (M4)]
+      summary: Consultation des inscrits en lecture seule (organisateur, N1 à N3)
+      description: |
+        Matrice des droits « Inscriptions et paiements ». Authentification par
+        la session de la plateforme (cookie). Sont autorisés :
+        - l'**organisateur** de l'événement (groupes `A2` ou `N4`), pour ses propres événements ;
+        - les niveaux `N1`, `N2` et `N3`, en lecture seule.
+
+        La référence des inscriptions n'est pas renvoyée : elle donne accès au
+        reçu et au badge.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Statistiques et liste des inscrits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event:
+                    type: string
+                  stats:
+                    type: object
+                    properties:
+                      registered:
+                        type: integer
+                      paid:
+                        type: integer
+                      present:
+                        type: integer
+                  registrations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        full_name:
+                          type: string
+                        email:
+                          type: string
+                        category:
+                          type: string
+                        payment_status:
+                          $ref: "#/components/schemas/PaymentStatus"
+                        present:
+                          type: boolean
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Rôle non autorisé, ou organisateur d'un autre événement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Événement introuvable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
 components:
   securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+      description: Session Django ouverte par la connexion de la plateforme
     bearerAuth:
       type: http
       scheme: bearer
