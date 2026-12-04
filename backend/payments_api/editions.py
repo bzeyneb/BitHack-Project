@@ -32,6 +32,7 @@ from registrations.models import Registration
 from submissions.models import Submission
 
 from .models import RegistrationInfo
+from .places import inscriptions_actives
 from .views import _cellule_csv, limiter
 
 VERT = colors.HexColor("#1a6103")
@@ -76,7 +77,7 @@ def _acces_edition(request, event_id):
 # ---------------------------------------------------------------
 def _participants(event_id):
     regs = (
-        Registration.objects.filter(event_id=event_id)
+        inscriptions_actives(event_id)
         .select_related("category", "info")
         .order_by("category__name", "full_name")
     )

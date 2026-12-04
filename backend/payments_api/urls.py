@@ -1,5 +1,5 @@
 from django.urls import path
-from . import attestations, editions, views
+from . import attestations, editions, lodging, reports, views, waitlist
 
 urlpatterns = [
     path("events/<int:event_id>/categories/", views.categories),
@@ -33,4 +33,14 @@ urlpatterns = [
         attestations.attestation_pdf,
     ),
     path("attestations/<uuid:code>/verify/", attestations.attestation_verify),
+
+    # Bonus : liste d'attente et annulation (IN-05), hebergement (IN-06), rapport final (D-05)
+    path("events/<int:event_id>/waitlist/", waitlist.rejoindre_liste),
+    path("waitlist/<uuid:token>/", waitlist.invitation),
+    path("registrations/<uuid:reference>/cancel/", waitlist.annuler_inscription),
+    path("registrations/<uuid:reference>/lodging/", lodging.hebergement),
+    path("org/events/<int:event_id>/waitlist/", waitlist.liste_attente_org),
+    path("org/events/<int:event_id>/lodging.csv", lodging.hebergements_csv),
+    path("org/events/<int:event_id>/rapport-final.pdf", reports.rapport_final_pdf),
+    path("org/events/<int:event_id>/archive.zip", reports.archive_zip),
 ]

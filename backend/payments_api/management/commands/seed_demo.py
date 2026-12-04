@@ -13,6 +13,8 @@ from registrations.models import Payment, Registration, RegistrationCategory
 from payments_api.models import (
     CategoryOnlinePrice,
     EventConfig,
+    Lodging,
+    LodgingBooking,
     OrganizationMember,
     RegistrationInfo,
 )
@@ -43,7 +45,7 @@ CAPACITE_DEMO = 40
 class Command(BaseCommand):
     help = (
         "Cree 30 inscrits de demonstration (3 categories, presentiel et en ligne), "
-        "un tarif en ligne, une capacite et un comite d'organisation. "
+        "un tarif en ligne, une capacite, un comite d'organisation et des hebergements. "
         "Repetable sans doublon."
     )
 
@@ -67,7 +69,8 @@ class Command(BaseCommand):
             )
             # tarif en ligne : moitie prix, pour montrer la difference (RG-09)
             CategoryOnlinePrice.objects.get_or_create(
-                category=categorie, defaults={"price": Decimal(categorie.price) / 2}
+                category=categorie, defaults={
+                    "price": Decimal(categorie.price) / 2}
             )
             categories.append(categorie)
 
@@ -80,6 +83,17 @@ class Command(BaseCommand):
                 event=evenement, full_name=nom, defaults={"role": role}
             )
 
+        # hebergement en residence universitaire (IN-06)
+        residence_a, _ = Lodging.objects.get_or_create(
+            event=evenement, name="Résidence universitaire A",
+            defaults={
+                "description": "Chambres doubles, petit-déjeuner inclus", "places": 12},
+        )
+        residence_b, _ = Lodging.objects.get_or_create(
+            event=evenement, name="Résidence universitaire B",
+            defaults={"description": "Chambres individuelles", "places": 6},
+        )
+
         User = get_user_model()
         pointeur = User.objects.filter(groups__name="A3").first()
         systeme, cree = User.objects.get_or_create(
@@ -88,6 +102,14 @@ class Command(BaseCommand):
         if cree:
             systeme.set_unusable_password()
             systeme.save()
+
+        def reserver(reg, reste):
+            """Quelques reservations d'hebergement, dans la limite du quota."""
+            residence = residence_a if reste == 1 else residence_b
+            if residence.bookings.count() < residence.places:
+                LodgingBooking.objects.get_or_create(
+                    registration=reg, defaults={"lodging": residence}
+                )
 
         maintenant = timezone.now()
         crees = 0
@@ -101,10 +123,17 @@ class Command(BaseCommand):
             ).first()
             if existante is not None:
                 # inscriptions creees par une ancienne version : on complete le consentement
-                RegistrationInfo.objects.get_or_create(
+                info, _ = RegistrationInfo.objects.get_or_create(
                     registration=existante,
-                    defaults={"consent_at": maintenant, "mode": RegistrationInfo.Mode.ONSITE},
+                    defaults={"consent_at": maintenant,
+                              "mode": RegistrationInfo.Mode.ONSITE},
                 )
+                if (
+                    existante.payment_status == Registration.PaymentStatus.PAID
+                    and info.mode == RegistrationInfo.Mode.ONSITE
+                    and i % 10 in (1, 4)
+                ):
+                    reserver(existante, i % 10)
                 continue
 
             categorie = categories[i % 3]
@@ -114,7 +143,8 @@ class Command(BaseCommand):
             )
             prix = categorie.price
             if mode == RegistrationInfo.Mode.ONLINE:
-                prix = CategoryOnlinePrice.objects.get(category=categorie).price
+                prix = CategoryOnlinePrice.objects.get(
+                    category=categorie).price
 
             reg = Registration.objects.create(
                 event=evenement,
@@ -145,11 +175,14 @@ class Command(BaseCommand):
                 )
                 reg.payment_status = Registration.PaymentStatus.PAID
                 reg.save()
+                if mode == RegistrationInfo.Mode.ONSITE and reste in (1, 4):
+                    reserver(reg, reste)
                 if reste <= 2:
                     # en ligne : la connexion vaut pointage ; sur place : l'agent ATS
                     auteur = systeme if mode == RegistrationInfo.Mode.ONLINE else pointeur
                     if auteur:
-                        Attendance.objects.create(registration=reg, checked_by=auteur)
+                        Attendance.objects.create(
+                            registration=reg, checked_by=auteur)
                         pointes += 1
             elif reste == 9:
                 Payment.objects.create(

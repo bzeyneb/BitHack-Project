@@ -127,3 +127,81 @@ class CategoryOnlinePrice(models.Model):
 
     def __str__(self):
         return f"{self.category} - en ligne : {self.price} DA"
+
+
+class Cancellation(models.Model):
+    """Annulation d'une inscription (IN-05) : la place est liberee, l'historique est conserve."""
+
+    registration = models.OneToOneField(
+        "registrations.Registration",
+        on_delete=models.CASCADE,
+        related_name="cancellation",
+    )
+    cancelled_at = models.DateTimeField(auto_now_add=True)
+    was_paid = models.BooleanField(default=False)
+    refund_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0)
+
+    def __str__(self):
+        return f"Annulation - {self.registration}"
+
+
+class WaitingEntry(models.Model):
+    """Liste d'attente quand la capacite en presentiel est atteinte (IN-05)."""
+
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.CASCADE, related_name="waiting_list"
+    )
+    category = models.ForeignKey(
+        "registrations.RegistrationCategory", on_delete=models.CASCADE, related_name="+"
+    )
+    full_name = models.CharField(max_length=255)
+    email = models.EmailField()
+    consent_at = models.DateTimeField()
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    notified_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    converted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "email"], name="unique_attente_par_email"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.full_name} (attente)"
+
+
+class Lodging(models.Model):
+    """Hebergement en residence universitaire, places limitees (IN-06)."""
+
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.CASCADE, related_name="lodgings"
+    )
+    name = models.CharField(max_length=150)
+    description = models.CharField(max_length=255, blank=True)
+    places = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.places} places)"
+
+
+class LodgingBooking(models.Model):
+    registration = models.OneToOneField(
+        "registrations.Registration",
+        on_delete=models.CASCADE,
+        related_name="lodging_booking",
+    )
+    lodging = models.ForeignKey(
+        Lodging, on_delete=models.CASCADE, related_name="bookings")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.registration} - {self.lodging}"

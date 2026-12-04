@@ -22,7 +22,14 @@ from reportlab.pdfgen import canvas
 
 from documents.models import Attendance, Document
 from registrations.models import RegistrationCategory, Registration, Payment
-from .models import CategoryOnlinePrice, EventATS, EventConfig, RegistrationInfo
+from . import mailing, places
+from .models import (
+    CategoryOnlinePrice,
+    EventATS,
+    EventConfig,
+    RegistrationInfo,
+    WaitingEntry,
+)
 import hashlib
 import hmac
 
@@ -130,25 +137,38 @@ def register(request, event_id):
     except (RegistrationCategory.DoesNotExist, ValueError, TypeError):
         return JsonResponse({"error": "Categorie invalide"}, status=400)
 
+    # IN-05 : jeton recu par e-mail quand une place s'est liberee
+    jeton_attente = body.get("waitlist_token")
+
     try:
         with transaction.atomic():
             # RG-10 : capacite maximale en presentiel (verrou contre les inscriptions simultanees)
-            config = EventConfig.objects.select_for_update().filter(
-                event_id=event_id
-            ).first()
-            if (
-                config
-                and config.capacity_onsite is not None
-                and mode == RegistrationInfo.Mode.ONSITE
-            ):
-                occupees = (
-                    Registration.objects.filter(event_id=event_id)
-                    .exclude(info__mode=RegistrationInfo.Mode.ONLINE)
-                    .count()
-                )
-                if occupees >= config.capacity_onsite:
+            EventConfig.objects.select_for_update().filter(event_id=event_id).first()
+
+            entree = None
+            if mode == RegistrationInfo.Mode.ONSITE:
+                if jeton_attente:
+                    try:
+                        entree = WaitingEntry.objects.select_for_update().filter(
+                            token=jeton_attente,
+                            event_id=event_id,
+                            email=email,
+                            converted_at__isnull=True,
+                            expires_at__gt=timezone.now(),
+                        ).first()
+                    except (ValidationError, ValueError):
+                        entree = None
+                    if entree is None:
+                        return JsonResponse(
+                            {"error": "Ce lien de la liste d'attente a expire ou n'est plus valide"},
+                            status=410,
+                        )
+                elif places.places_libres(event_id) == 0:
                     return JsonResponse(
-                        {"error": "Inscriptions en presentiel closes : capacite atteinte"},
+                        {
+                            "error": "Inscriptions en presentiel closes : capacite atteinte",
+                            "waitlist": True,
+                        },
                         status=409,
                     )
 
@@ -173,8 +193,14 @@ def register(request, event_id):
             info = RegistrationInfo.objects.create(
                 registration=reg, mode=mode, consent_at=timezone.now()
             )
+            if entree is not None:
+                entree.converted_at = timezone.now()
+                entree.save(update_fields=["converted_at"])
     except IntegrityError:
         return JsonResponse({"error": "Cet email est deja inscrit"}, status=409)
+
+    if reg.payment_status == Registration.PaymentStatus.PAID:
+        mailing.confirmation_paiement(reg)
 
     return JsonResponse(
         {
@@ -202,6 +228,9 @@ def pay(request, reference):
     except (Registration.DoesNotExist, ValueError):
         return JsonResponse({"error": "Inscription introuvable"}, status=404)
 
+    if hasattr(reg, "cancellation"):
+        return JsonResponse({"error": "Inscription annulee"}, status=409)
+
     if reg.payment_status == Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Deja paye"}, status=409)
 
@@ -220,6 +249,9 @@ def pay(request, reference):
         reg.payment_status = Registration.PaymentStatus.PENDING
     payment.save()
     reg.save()
+
+    if succes:
+        mailing.confirmation_paiement(reg)
 
     return JsonResponse(
         {
@@ -285,6 +317,9 @@ def payment_webhook(request):
             reg.payment_status = Registration.PaymentStatus.PENDING
         payment.save()
         reg.save()
+
+    if payment.status == Payment.Status.SUCCESS:
+        mailing.confirmation_paiement(reg)
 
     return JsonResponse(
         {"received": True, "already_processed": False, "status": payment.status}
@@ -412,6 +447,7 @@ def registration_status(request, reference):
             "present": present,
             "certificate_available": present and attestation_ouverte(reg.event),
             "event_end": reg.event.end_date.isoformat() if reg.event.end_date else None,
+            "cancelled": hasattr(reg, "cancellation"),
         }
     )
 
@@ -620,7 +656,7 @@ def ats_registrations(request, event_id):
         )
 
     regs = (
-        Registration.objects.filter(event_id=event_id)
+        places.inscriptions_actives(event_id)
         .select_related("category")
         .order_by("full_name")
     )
@@ -676,7 +712,7 @@ def org_registrations(request, event_id):
         )
 
     regs = (
-        Registration.objects.filter(event_id=event_id)
+        places.inscriptions_actives(event_id)
         .select_related("category")
         .order_by("full_name")
     )
@@ -724,7 +760,7 @@ def ats_export_csv(request, event_id):
         )
 
     regs = (
-        Registration.objects.filter(event_id=event_id)
+        places.inscriptions_actives(event_id)
         .select_related("category")
         .order_by("full_name")
     )

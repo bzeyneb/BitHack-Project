@@ -2,11 +2,15 @@ from django.contrib import admin
 
 from .models import (
     Attestation,
+    Cancellation,
     CategoryOnlinePrice,
     EventATS,
     EventConfig,
+    Lodging,
+    LodgingBooking,
     OrganizationMember,
     RegistrationInfo,
+    WaitingEntry,
 )
 
 
@@ -38,12 +42,40 @@ class OrganizationMemberAdmin(admin.ModelAdmin):
 
 @admin.register(Attestation)
 class AttestationAdmin(admin.ModelAdmin):
-    list_display = ("holder_name", "kind", "role_label", "event", "issued_at", "is_revoked")
+    list_display = ("holder_name", "kind", "role_label",
+                    "event", "issued_at", "is_revoked")
     list_filter = ("event", "kind", "is_revoked")
     search_fields = ("holder_name",)
-    readonly_fields = ("code", "event", "kind", "ref_id", "holder_name", "role_label", "issued_at")
+    readonly_fields = ("code", "event", "kind", "ref_id",
+                       "holder_name", "role_label", "issued_at")
 
 
 @admin.register(CategoryOnlinePrice)
 class CategoryOnlinePriceAdmin(admin.ModelAdmin):
     list_display = ("category", "price")
+
+
+@admin.register(Cancellation)
+class CancellationAdmin(admin.ModelAdmin):
+    list_display = ("registration", "cancelled_at",
+                    "was_paid", "refund_amount")
+    list_filter = ("was_paid",)
+
+
+@admin.register(WaitingEntry)
+class WaitingEntryAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "email", "event",
+                    "created_at", "notified_at", "converted_at")
+    list_filter = ("event",)
+    readonly_fields = ("token", "consent_at")
+
+
+class LodgingBookingInline(admin.TabularInline):
+    model = LodgingBooking
+    extra = 0
+
+
+@admin.register(Lodging)
+class LodgingAdmin(admin.ModelAdmin):
+    list_display = ("name", "event", "places")
+    list_filter = ("event",)
