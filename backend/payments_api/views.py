@@ -150,7 +150,7 @@ def register(request, event_id):
                 category=category,
                 amount=category.price,
             )
-            RegistrationInfo.objects.create(
+            info = RegistrationInfo.objects.create(
                 registration=reg, mode=mode, consent_at=timezone.now()
             )
     except IntegrityError:
@@ -162,6 +162,7 @@ def register(request, event_id):
             "amount": str(reg.amount),
             "payment_status": reg.payment_status,
             "mode": mode,
+            "personal_token": str(info.personal_token) if mode == "ONLINE" else None,
         },
         status=201,
     )
@@ -374,8 +375,12 @@ def registration_status(request, reference):
 
     paye = reg.payment_status == Registration.PaymentStatus.PAID
     present = Attendance.objects.filter(registration=reg).exists()
+    info = RegistrationInfo.objects.filter(registration=reg).first()
+    en_ligne = info is not None and info.mode == RegistrationInfo.Mode.ONLINE
     return JsonResponse(
         {
+            "mode": info.mode if info else RegistrationInfo.Mode.ONSITE,
+            "personal_token": str(info.personal_token) if en_ligne else None,
             "reference": str(reg.reference),
             "full_name": reg.full_name,
             "category": reg.category.get_name_display(),
