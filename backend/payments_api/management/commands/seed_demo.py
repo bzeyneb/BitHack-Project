@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -8,6 +9,13 @@ from django.utils import timezone
 from documents.models import Attendance
 from events.models import Event
 from registrations.models import Payment, Registration, RegistrationCategory
+
+from payments_api.models import (
+    CategoryOnlinePrice,
+    EventConfig,
+    OrganizationMember,
+    RegistrationInfo,
+)
 
 PRENOMS = [
     "Amina", "Yacine", "Lina", "Karim", "Sara", "Mehdi", "Nadia", "Rayan",
@@ -22,11 +30,22 @@ TARIFS = {
     RegistrationCategory.CategoryType.AUDITOR: 3000,
     RegistrationCategory.CategoryType.STUDENT: 1000,
 }
+COMITE = [
+    ("Sofiane Mansouri", OrganizationMember.Role.TREASURER),
+    ("Imane Brahimi", OrganizationMember.Role.LOGISTICS),
+    ("Walid Kaci", OrganizationMember.Role.VOLUNTEER),
+    ("Asma Rahmani", OrganizationMember.Role.VOLUNTEER),
+]
 NOMBRE = 30
+CAPACITE_DEMO = 40
 
 
 class Command(BaseCommand):
-    help = "Cree 30 inscrits de demonstration (3 categories). Repetable sans doublon."
+    help = (
+        "Cree 30 inscrits de demonstration (3 categories, presentiel et en ligne), "
+        "un tarif en ligne, une capacite et un comite d'organisation. "
+        "Repetable sans doublon."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("--event", type=int,
@@ -46,29 +65,76 @@ class Command(BaseCommand):
             categorie, _ = RegistrationCategory.objects.get_or_create(
                 event=evenement, name=nom, defaults={"price": prix}
             )
+            # tarif en ligne : moitie prix, pour montrer la difference (RG-09)
+            CategoryOnlinePrice.objects.get_or_create(
+                category=categorie, defaults={"price": Decimal(categorie.price) / 2}
+            )
             categories.append(categorie)
 
-        pointeur = get_user_model().objects.filter(groups__name="A3").first()
+        # capacite en presentiel (RG-10) et comite d'organisation (RG-11)
+        EventConfig.objects.get_or_create(
+            event=evenement, defaults={"capacity_onsite": CAPACITE_DEMO}
+        )
+        for nom, role in COMITE:
+            OrganizationMember.objects.get_or_create(
+                event=evenement, full_name=nom, defaults={"role": role}
+            )
+
+        User = get_user_model()
+        pointeur = User.objects.filter(groups__name="A3").first()
+        systeme, cree = User.objects.get_or_create(
+            username="pointage-en-ligne", defaults={"is_active": True}
+        )
+        if cree:
+            systeme.set_unusable_password()
+            systeme.save()
+
         maintenant = timezone.now()
         crees = 0
         pointes = 0
+        en_ligne = 0
 
         for i in range(NOMBRE):
             email = f"participant{i + 1:02d}@demo.example"
-            if Registration.objects.filter(event=evenement, email=email).exists():
+            existante = Registration.objects.filter(
+                event=evenement, email=email
+            ).first()
+            if existante is not None:
+                # inscriptions creees par une ancienne version : on complete le consentement
+                RegistrationInfo.objects.get_or_create(
+                    registration=existante,
+                    defaults={"consent_at": maintenant, "mode": RegistrationInfo.Mode.ONSITE},
+                )
                 continue
 
             categorie = categories[i % 3]
+            mode = (
+                RegistrationInfo.Mode.ONLINE if i % 4 == 3
+                else RegistrationInfo.Mode.ONSITE
+            )
+            prix = categorie.price
+            if mode == RegistrationInfo.Mode.ONLINE:
+                prix = CategoryOnlinePrice.objects.get(category=categorie).price
+
             reg = Registration.objects.create(
                 event=evenement,
-                full_name=f"{PRENOMS[i % len(PRENOMS)]} {NOMS[(i * 7) % len(NOMS)]}",
+                # 30 noms differents : le nom change a chaque tour de prenoms
+                full_name=(
+                    f"{PRENOMS[i % len(PRENOMS)]} "
+                    f"{NOMS[(i * 7 + i // len(PRENOMS)) % len(NOMS)]}"
+                ),
                 email=email,
                 category=categorie,
-                amount=categorie.price,
+                amount=prix,
+            )
+            RegistrationInfo.objects.create(
+                registration=reg, mode=mode, consent_at=maintenant
             )
             crees += 1
+            if mode == RegistrationInfo.Mode.ONLINE:
+                en_ligne += 1
 
-            # 21 payes, 6 en attente, 3 avec un premier paiement echoue (reessai possible)
+            # payes, en attente, ou premier paiement echoue (reessai possible)
             reste = i % 10
             if reste <= 6:
                 Payment.objects.create(
@@ -79,10 +145,12 @@ class Command(BaseCommand):
                 )
                 reg.payment_status = Registration.PaymentStatus.PAID
                 reg.save()
-                if pointeur and reste <= 2:
-                    Attendance.objects.create(
-                        registration=reg, checked_by=pointeur)
-                    pointes += 1
+                if reste <= 2:
+                    # en ligne : la connexion vaut pointage ; sur place : l'agent ATS
+                    auteur = systeme if mode == RegistrationInfo.Mode.ONLINE else pointeur
+                    if auteur:
+                        Attendance.objects.create(registration=reg, checked_by=auteur)
+                        pointes += 1
             elif reste == 9:
                 Payment.objects.create(
                     registration=reg,
@@ -93,6 +161,7 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"{crees} inscrit(s) cree(s) pour '{evenement}', dont {pointes} pointe(s)."
+                f"{crees} inscrit(s) cree(s) pour '{evenement}' "
+                f"(dont {en_ligne} en ligne), {pointes} pointe(s)."
             )
         )
