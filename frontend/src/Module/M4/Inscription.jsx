@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import './Inscription.css'
 
-const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
+const API = import.meta.env.VITE_API_BASE_URL || '/api'
 const EVENT_ID = 1
 
 
@@ -19,7 +19,7 @@ function Inscription() {
   const [cvv, setCvv] = useState('')
 
   useEffect(() => {
-    fetch(`${API}/api/payments/events/${EVENT_ID}/categories/`)
+    fetch(`${API}/payments/events/${EVENT_ID}/categories/`)
       .then((r) => {
         if (!r.ok) throw new Error('Impossible de charger les catégories')
         return r.json()
@@ -37,7 +37,7 @@ function Inscription() {
   e.preventDefault()
   setErreur(null)
   try {
-    const r = await fetch(`${API}/api/payments/events/${EVENT_ID}/register/`, {
+    const r = await fetch(`${API}/payments/events/${EVENT_ID}/register/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -61,7 +61,7 @@ function Inscription() {
   const payer = async (outcome) => {
     setErreur(null)
     try {
-      const r = await fetch(`${API}/api/payments/registrations/${reference}/pay/`, {
+      const r = await fetch(`${API}/payments/registrations/${reference}/pay/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ outcome }),
@@ -131,7 +131,7 @@ function Inscription() {
           <>
             <a
               className="lien-recu"
-              href={`${API}/api/payments/registrations/${reference}/receipt/`}
+              href={`${API}/payments/registrations/${reference}/receipt/`}
               target="_blank"
               rel="noreferrer"
             >
@@ -139,7 +139,7 @@ function Inscription() {
             </a>
             <a
               className="lien-recu"
-              href={`${API}/api/payments/registrations/${reference}/badge/`}
+              href={`${API}/payments/registrations/${reference}/badge/`}
               target="_blank"
               rel="noreferrer"
               style={{ background: '#1f3a5f' }}

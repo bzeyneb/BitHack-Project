@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./Verification.css";
 
-const API = import.meta.env.VITE_API_URL;
+const API = import.meta.env.VITE_API_BASE_URL || '/api'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 const pick = (d, cles) => {
@@ -51,18 +51,51 @@ function Croix() {
 }
 
 export default function Verification({ code }) {
-  const [data, setData] = useState(null);
-  const [etat, setEtat] = useState("chargement");
+  const trouve =
+    code || (window.location.pathname.match(UUID) || [])[0];
+
+  const [resultat, setResultat] = useState(null);
 
   useEffect(() => {
-    const trouve = code || (window.location.pathname.match(UUID) || [])[0];
-    if (!trouve) { setEtat("invalide"); return; }
-    fetch(`${API}/api/payments/certificates/${trouve}/verify/`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => { setData(d); setEtat(d.valid === false ? "invalide" : "valide"); })
-      .catch(() => setEtat("invalide"));
-  }, [code]);
+    if (!trouve) return;
 
+    const controller = new AbortController();
+
+    fetch(`${API}/payments/certificates/${trouve}/verify/`, {
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error("Verification impossible");
+        return r.json();
+      })
+      .then((d) => {
+        setResultat({
+          code: trouve,
+          data: d,
+          etat: d.valid === true ? "valide" : "invalide",
+        });
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setResultat({
+            code: trouve,
+            data: null,
+            etat: "invalide",
+          });
+        }
+      });
+
+    return () => controller.abort();
+  }, [trouve]);
+
+  const data =
+    resultat?.code === trouve ? resultat?.data : null;
+
+  const etat = !trouve
+    ? "invalide"
+    : resultat?.code === trouve
+      ? resultat.etat
+      : "chargement";
   if (etat === "chargement") return <div className="verif"><p className="verif-sous">Vérification…</p></div>;
 
   const ok = etat === "valide";

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
 import '../M4/Inscription.css'
 
-const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
+const API = import.meta.env.VITE_API_BASE_URL || '/api'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 
 function Pointage() {
@@ -20,7 +20,7 @@ function Pointage() {
       return
     }
     try {
-      const r = await fetch(`${API}/api/payments/registrations/${m[0]}/check-in/`, {
+      const r = await fetch(`${API}/payments/registrations/${m[0]}/check-in/`, {
         method: 'POST',
       })
       const data = await r.json()
