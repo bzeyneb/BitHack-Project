@@ -1,32 +1,68 @@
+import csv
+import io
 import json
+import os
+from functools import wraps
 
-from django.http import JsonResponse
+import qrcode
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
+from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from django.core.validators import validate_email
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
-
-from registrations.models import RegistrationCategory, Registration, Payment
-from django.utils import timezone
-
-import io
-
-from django.http import HttpResponse
-from reportlab.pdfgen import canvas
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-import qrcode
 from reportlab.lib.utils import ImageReader
-from django.contrib.auth import get_user_model
+from reportlab.pdfgen import canvas
+
 from documents.models import Attendance, Document
-from django.db import transaction
+from registrations.models import RegistrationCategory, Registration, Payment
+from .models import EventATS
+from .permissions import IsATS
+from core.models import AuditLog
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework import status
 
-from core.models import AuditLog
-from .permissions import IsATS
+
+# ---------------------------------------------------------------
+# Limitation du nombre de requetes (contre les abus et le brute-force)
+# ---------------------------------------------------------------
+def _ip_client(request):
+    # Ne pas faire confiance aux en-tetes proxy sans configuration verifiee.
+    return request.META.get("REMOTE_ADDR", "inconnue")
+
+
+def _compter(cle, fenetre):
+    """Incremente un compteur qui expire apres `fenetre` secondes."""
+    cache.add(cle, 0, fenetre)
+    try:
+        return cache.incr(cle)
+    except ValueError:
+        cache.set(cle, 1, fenetre)
+        return 1
+
+
+def limiter(nom, maximum, fenetre):
+    """Refuse (429) au-dela de `maximum` appels par adresse IP et par `fenetre` secondes."""
+
+    def decorateur(view):
+        @wraps(view)
+        def wrapper(request, *args, **kwargs):
+            if _compter(f"limite:{nom}:{_ip_client(request)}", fenetre) > maximum:
+                return JsonResponse(
+                    {"error": "Trop de requetes, reessayez plus tard"}, status=429
+                )
+            return view(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorateur
+
 
 def categories(request, event_id):
     items = RegistrationCategory.objects.filter(
@@ -39,13 +75,17 @@ def categories(request, event_id):
     return JsonResponse(data, safe=False)
 
 
-@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+@csrf_exempt  # Route publique de simulation, sans autorisation fondee sur la session
 @require_POST
+@limiter("inscription", 120, 600)
 def register(request, event_id):
     try:
         body = json.loads(request.body)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "JSON invalide"}, status=400)
+
+    if not isinstance(body, dict):
+        return JsonResponse({"error": "Format de requete invalide"}, status=400)
 
     full_name = str(body.get("full_name", "")).strip()
     email = str(body.get("email", "")).strip().lower()
@@ -89,6 +129,7 @@ def register(request, event_id):
 
 @csrf_exempt
 @require_POST
+@limiter("paiement", 120, 600)
 @transaction.atomic
 def pay(request, reference):
     try:
@@ -147,7 +188,7 @@ def pay(request, reference):
     else:
         payment.status = Payment.Status.FAILED
         payment.failure_reason = "Paiement refuse (simulation)"
-        reg.payment_status = Registration.PaymentStatus.FAILED
+        reg.payment_status = Registration.PaymentStatus.PENDING
 
     payment.save()
 
@@ -217,6 +258,23 @@ def receipt(request, reference):
     c.setFont("Helvetica-Bold", 13)
     c.drawCentredString(95, height - 475, "PAYÉ")
 
+    # QR Code de verification (page publique)
+    frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
+    qr_img = qrcode.make(
+        f"{frontend}/verifier-inscription/{reg.reference}", border=1)
+    qr_buffer = io.BytesIO()
+    qr_img.save(qr_buffer, format="PNG")
+    qr_buffer.seek(0)
+    c.setFillColor(colors.white)
+    c.setStrokeColor(colors.HexColor("#c9ced6"))
+    c.roundRect(width - 190, height - 585, 140, 140, 8, fill=1, stroke=1)
+    c.drawImage(
+        ImageReader(qr_buffer), width - 182, height - 577, width=124, height=124
+    )
+    c.setFillColor(colors.HexColor("#6b7280"))
+    c.setFont("Helvetica", 8)
+    c.drawCentredString(width - 120, height - 598, "Verifier ce recu")
+
     c.save()
     buffer.seek(0)
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
@@ -248,9 +306,9 @@ def badge(request, reference):
     if reg.payment_status != Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Paiement requis"}, status=403)
 
-    url = request.build_absolute_uri(
-        f"/api/payments/registrations/{reg.reference}/verify/"
-    )
+    frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
+    url = f"{frontend}/verifier-inscription/{reg.reference}"
+
     qr_img = qrcode.make(url, border=1)
     qr_buffer = io.BytesIO()
     qr_img.save(qr_buffer, format="PNG")
@@ -325,6 +383,20 @@ def badge(request, reference):
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
 
 
+# Authentification ATS via la session globale Django.
+@api_view(["POST"])
+@permission_classes([IsATS])
+def ats_login(request):
+    return Response({"username": request.user.username})
+
+
+def ats_scope(user):
+    institution_id = getattr(getattr(user, "profile", None), "institution_id", None)
+    if institution_id is None:
+        return EventATS.objects.none()
+    return EventATS.objects.filter(user=user, event__institution_id=institution_id)
+
+
 @api_view(["POST"])
 @permission_classes([IsATS])
 @transaction.atomic
@@ -357,10 +429,13 @@ def check_in(request, reference):
             status=status.HTTP_403_FORBIDDEN
         )
 
+    if not EventATS.objects.filter(event_id=registration.event_id, user=request.user).exists():
+        return Response({"error": "Vous n'etes pas affecte a cet evenement"}, status=403)
+
     # Vérification du paiement
     if registration.payment_status != Registration.PaymentStatus.PAID:
         return Response(
-            {"error": "Le paiement doit être confirmé."},
+            {"error": "Le paiement doit ├¬tre confirmé."},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -396,6 +471,109 @@ def check_in(request, reference):
         status=status.HTTP_200_OK
     )
 
+
+@api_view(["GET"])
+@permission_classes([IsATS])
+def ats_events(request):
+    """Evenements auxquels le compte ATS connecte est affecte."""
+    items = ats_scope(request.user).select_related("event")
+    data = [{"id": a.event_id, "title": a.event.title} for a in items]
+    return JsonResponse(data, safe=False)
+
+
+@api_view(["GET"])
+@permission_classes([IsATS])
+def ats_registrations(request, event_id):
+    """Liste des inscrits d'un evenement, avec paiement et presence."""
+    if not ats_scope(request.user).filter(event_id=event_id).exists():
+        return JsonResponse(
+            {"error": "Vous n'etes pas affecte a cet evenement"}, status=403
+        )
+
+    regs = (
+        Registration.objects.filter(event_id=event_id)
+        .select_related("category")
+        .order_by("full_name")
+    )
+    presents = set(
+        Attendance.objects.filter(registration__event_id=event_id).values_list(
+            "registration_id", flat=True
+        )
+    )
+    rows = [
+        {
+            "reference": str(r.reference),
+            "full_name": r.full_name,
+            "email": r.email,
+            "category": r.category.get_name_display(),
+            "payment_status": r.payment_status,
+            "present": r.pk in presents,
+        }
+        for r in regs
+    ]
+    stats = {
+        "registered": len(rows),
+        "paid": sum(
+            1 for r in regs if r.payment_status == Registration.PaymentStatus.PAID
+        ),
+        "present": sum(1 for x in rows if x["present"]),
+    }
+    response = JsonResponse({"stats": stats, "registrations": rows})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _cellule_csv(valeur):
+    """Neutralise les formules (= + - @) pour qu'Excel ne les execute pas."""
+    texte = str(valeur)
+    if texte[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        texte = "'" + texte
+    return texte
+
+
+@api_view(["GET"])
+@permission_classes([IsATS])
+def ats_export_csv(request, event_id):
+    """Export CSV de la liste des inscrits (IN-06)."""
+    if not ats_scope(request.user).filter(event_id=event_id).exists():
+        return JsonResponse(
+            {"error": "Vous n'etes pas affecte a cet evenement"}, status=403
+        )
+
+    regs = (
+        Registration.objects.filter(event_id=event_id)
+        .select_related("category")
+        .order_by("full_name")
+    )
+    presents = set(
+        Attendance.objects.filter(registration__event_id=event_id).values_list(
+            "registration_id", flat=True
+        )
+    )
+
+    reponse = HttpResponse(content_type="text/csv; charset=utf-8")
+    reponse["Content-Disposition"] = (
+        f'attachment; filename="inscrits-evenement-{event_id}.csv"'
+    )
+    reponse.write("\ufeff")  # pour que les accents s'affichent bien dans Excel
+    ecrivain = csv.writer(reponse, delimiter=";")
+    ecrivain.writerow(["Reference", "Nom", "Email",
+                      "Categorie", "Paiement", "Present"])
+    for r in regs:
+        ecrivain.writerow(
+            [
+                _cellule_csv(r.reference),
+                _cellule_csv(r.full_name),
+                _cellule_csv(r.email),
+                _cellule_csv(r.category.get_name_display()),
+                _cellule_csv(r.payment_status),
+                "oui" if r.pk in presents else "non",
+            ]
+        )
+    reponse["Cache-Control"] = "private, no-store"
+    return reponse
+
+
 def verify_certificate(request, code):
     try:
         doc = Document.objects.select_related("registration__event").get(
@@ -416,6 +594,10 @@ def verify_certificate(request, code):
     )
 
 
+def attestation_ouverte(evenement):
+    return evenement.end_date is not None and timezone.now() >= evenement.end_date
+
+
 def certificate(request, reference):
     from pathlib import Path
 
@@ -424,8 +606,17 @@ def certificate(request, reference):
     except (Registration.DoesNotExist, ValueError):
         return JsonResponse({"error": "Inscription introuvable"}, status=404)
 
+    if reg.payment_status != Registration.PaymentStatus.PAID:
+        return JsonResponse({"error": "Paiement requis"}, status=403)
+
     if not Attendance.objects.filter(registration=reg).exists():
         return JsonResponse({"error": "Presence non confirmee"}, status=403)
+
+    if not attestation_ouverte(reg.event):
+        return JsonResponse(
+            {"error": "L'attestation sera disponible apres la fin de l'evenement"},
+            status=403,
+        )
 
     doc, _ = Document.objects.get_or_create(
         registration=reg,
@@ -434,9 +625,9 @@ def certificate(request, reference):
     if doc.is_revoked:
         return JsonResponse({"error": "Attestation revoquee"}, status=403)
 
-    url = request.build_absolute_uri(
-        f"/api/payments/certificates/{doc.verification_code}/verify/"
-    )
+    frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
+    url = f"{frontend}/verification/{doc.verification_code}"
+
     qr_img = qrcode.make(url, border=1)
     qr_buffer = io.BytesIO()
     qr_img.save(qr_buffer, format="PNG")

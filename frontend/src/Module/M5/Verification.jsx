@@ -9,7 +9,7 @@ const pick = (d, cles) => {
   return "";
 };
 
-function Medaille() {
+export function Medaille() {
   const feuille = (cote, a) => {
     const r = (a * Math.PI) / 180;
     const x = 60 + cote * 33 * Math.sin(r);
@@ -41,7 +41,7 @@ function Medaille() {
   );
 }
 
-function Croix() {
+export function Croix() {
   return (
     <svg viewBox="0 0 120 120" role="img" aria-label="Attestation non valide">
       <circle cx="60" cy="60" r="52" fill="#b91c1c" />

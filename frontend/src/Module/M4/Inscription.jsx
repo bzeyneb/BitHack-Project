@@ -72,6 +72,9 @@ function Inscription() {
         return
       }
       setPaiement(data.payment_status)
+      if (data.status === 'FAILED') {
+        setErreur('Paiement refusé. Vous pouvez réessayer.')
+      }
     } catch {
       setErreur('Serveur injoignable')
     }

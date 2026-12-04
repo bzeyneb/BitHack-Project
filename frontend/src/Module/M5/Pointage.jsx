@@ -8,6 +8,7 @@ import {
 
 import { Html5Qrcode } from 'html5-qrcode'
 import '../M4/Inscription.css'
+import ListeInscrits from './ListeInscrits'
 
 const API = (
   import.meta.env.VITE_API_BASE_URL || '/api'
@@ -63,6 +64,7 @@ async function ensureCsrfToken() {
 }
 
 function Pointage() {
+  const [onglet, setOnglet] = useState('pointage')
   const [reference, setReference] = useState('')
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
@@ -216,7 +218,18 @@ function Pointage() {
   return (
     <div className="inscription">
 
-      <h2>Pointage à l'entrée</h2>
+      <h2>Espace ATS</h2>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        {['pointage', 'inscrits'].map((nom) => (
+          <button key={nom} type="button" disabled={loading}
+            aria-pressed={onglet === nom}
+            onClick={() => { setCamera(false); setOnglet(nom) }}
+            style={{ background: onglet === nom ? '#2563eb' : '#6b7280' }}>
+            {nom === 'pointage' ? 'Pointage' : 'Inscrits'}
+          </button>
+        ))}
+      </div>
+      {onglet === 'pointage' ? (<>
 
       <button
         type="button"
@@ -374,6 +387,7 @@ function Pointage() {
         </div>
       )}
 
+      </>) : <ListeInscrits />}
     </div>
   )
 }
