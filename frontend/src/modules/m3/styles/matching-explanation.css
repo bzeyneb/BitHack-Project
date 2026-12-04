@@ -1,0 +1,477 @@
+/* =========================================
+   M3 - EXPLAINABLE SMART REVIEWER MATCHING
+   ========================================= */
+
+.m3-app .m3-match-panel {
+  margin: 18px 0;
+  border: 1px solid #ddd6fe;
+  border-radius: 16px;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.06);
+}
+
+/* HEADER */
+
+.m3-app .m3-match-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border: 0;
+  background: linear-gradient(
+    135deg,
+    #f5f3ff,
+    #faf5ff
+  );
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: background 0.2s ease;
+}
+
+.m3-app .m3-match-toggle:hover {
+  background: #ede9fe;
+}
+
+.m3-app .m3-match-toggle:focus-visible {
+  outline: 3px solid #8b5cf6;
+  outline-offset: -4px;
+}
+
+.m3-app .m3-match-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(
+    135deg,
+    #7c3aed,
+    #9333ea
+  );
+  color: white;
+  font-size: 24px;
+  box-shadow: 0 4px 10px rgba(124, 58, 237, 0.2);
+}
+
+.m3-app .m3-match-heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.m3-app .m3-match-heading strong {
+  color: #5b21b6;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.m3-app .m3-match-heading small {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.m3-app .m3-match-mini-score {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid #ddd6fe;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #6d28d9;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.m3-app .m3-match-chevron {
+  color: #7c3aed;
+  font-size: 23px;
+  transition: transform 0.2s ease;
+}
+
+.m3-app .m3-match-chevron.expanded {
+  transform: rotate(180deg);
+}
+
+/* EXPANDED BODY */
+
+.m3-app .m3-match-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  animation: m3MatchAppear 0.25s ease;
+}
+
+@keyframes m3MatchAppear {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* MATCHING SUMMARY */
+
+.m3-app .m3-match-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.m3-app .m3-match-summary-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.m3-app .m3-match-eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: #7c3aed;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.m3-app .m3-match-summary h4 {
+  margin: 0 0 7px;
+  color: #1e293b;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.m3-app .m3-match-summary p {
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.m3-app .m3-match-history {
+  display: inline-flex;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* CIRCULAR MATCHING SCORE */
+
+.m3-app .m3-match-ring {
+  position: relative;
+  flex-shrink: 0;
+  width: 118px;
+  height: 118px;
+}
+
+.m3-app .m3-match-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.m3-app .m3-match-ring-track {
+  fill: none;
+  stroke: #ede9fe;
+  stroke-width: 8;
+}
+
+.m3-app .m3-match-ring-value {
+  fill: none;
+  stroke: #7c3aed;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s ease;
+}
+
+.m3-app .m3-match-ring-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.m3-app .m3-match-ring-content strong {
+  color: #6d28d9;
+  font-size: 25px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.m3-app .m3-match-ring-content small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.m3-app .m3-match-ring.fallback
+.m3-match-ring-value {
+  stroke: #d97706;
+}
+
+.m3-app .m3-match-ring.fallback
+.m3-match-ring-content strong {
+  color: #b45309;
+}
+
+.m3-app .m3-match-ring.fallback
+.m3-match-ring-track {
+  stroke: #fef3c7;
+}
+
+/* MATCHING METRICS */
+
+.m3-app .m3-match-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m3-app .m3-match-metric-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.m3-app .m3-match-metric-label span {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.m3-app .m3-match-metric-label strong {
+  color: #1e293b;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.m3-app .m3-match-track {
+  height: 9px;
+  border-radius: 20px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.m3-app .m3-match-track > div {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.6s ease;
+}
+
+.m3-app .m3-match-track.purple > div {
+  background: linear-gradient(
+    90deg,
+    #8b5cf6,
+    #7c3aed
+  );
+}
+
+.m3-app .m3-match-track.blue > div {
+  background: linear-gradient(
+    90deg,
+    #60a5fa,
+    #2563eb
+  );
+}
+
+.m3-app .m3-match-metric small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* SCORE FORMULA */
+
+.m3-app .m3-match-formula {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 15px;
+  border: 1px dashed #c4b5fd;
+  border-radius: 12px;
+  background: #faf5ff;
+}
+
+.m3-app .m3-match-formula small {
+  color: #7c3aed;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.m3-app .m3-match-formula strong {
+  color: #5b21b6;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* FALLBACK WARNING */
+
+.m3-app .m3-match-fallback {
+  padding: 14px;
+  border: 1px solid #fde68a;
+  border-left: 4px solid #d97706;
+  border-radius: 10px;
+  background: #fffbeb;
+}
+
+.m3-app .m3-match-fallback strong {
+  color: #92400e;
+  font-size: 13px;
+}
+
+.m3-app .m3-match-fallback p {
+  margin: 7px 0 0;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* DISCLAIMER */
+
+.m3-app .m3-match-disclaimer {
+  padding: 13px;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.m3-app .m3-match-disclaimer strong {
+  color: #475569;
+  font-size: 12px;
+}
+
+.m3-app .m3-match-disclaimer p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* FOOTER */
+
+.m3-app .m3-match-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 13px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.m3-app .m3-match-footer span {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+/* MISSING HISTORICAL DATA */
+
+.m3-app .m3-match-unavailable {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.m3-app .m3-match-unavailable strong {
+  color: #475569;
+  font-size: 13px;
+}
+
+.m3-app .m3-match-unavailable p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 600px) {
+  .m3-app .m3-match-toggle {
+    gap: 9px;
+    padding: 12px;
+  }
+
+  .m3-app .m3-match-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 20px;
+  }
+
+  .m3-app .m3-match-heading strong {
+    font-size: 12px;
+  }
+
+  .m3-app .m3-match-heading small {
+    font-size: 10px;
+  }
+
+  .m3-app .m3-match-mini-score {
+    padding: 6px;
+    font-size: 11px;
+  }
+
+  .m3-app .m3-match-body {
+    padding: 14px;
+    gap: 16px;
+  }
+
+  .m3-app .m3-match-summary {
+    gap: 10px;
+  }
+
+  .m3-app .m3-match-summary h4 {
+    font-size: 15px;
+  }
+
+  .m3-app .m3-match-ring {
+    width: 96px;
+    height: 96px;
+  }
+
+  .m3-app .m3-match-ring-content strong {
+    font-size: 21px;
+  }
+
+  .m3-app .m3-match-formula strong {
+    font-size: 12px;
+  }
+
+  .m3-app .m3-match-footer {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3-app .m3-match-body {
+    animation: none;
+  }
+
+  .m3-app .m3-match-track > div,
+  .m3-app .m3-match-ring-value,
+  .m3-app .m3-match-chevron,
+  .m3-app .m3-match-toggle {
+    transition: none;
+  }
+}

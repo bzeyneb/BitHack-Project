@@ -15,6 +15,7 @@ from .models import (
     ReviewAssignment,
     Review,
 )
+from .matching_explanation import get_matching_explanation
 
 
 # ==========================================
@@ -455,6 +456,8 @@ class CommitteeAssignmentSerializer(serializers.ModelSerializer):
 
     reviewer_name = serializers.SerializerMethodField()
 
+    matching_explanation = serializers.SerializerMethodField()
+
     institution = serializers.CharField(
         source="reviewer.affiliation.name",
         read_only=True
@@ -484,7 +487,8 @@ class CommitteeAssignmentSerializer(serializers.ModelSerializer):
             "assigned_at",
             "deadline",
             "is_overdue",
-            "review"
+            "review",
+            "matching_explanation"
         ]
 
         read_only_fields = fields
@@ -502,6 +506,10 @@ class CommitteeAssignmentSerializer(serializers.ModelSerializer):
             and timezone.now() >= obj.deadline
             and obj.status != ReviewAssignment.Status.COMPLETED
         )
+
+    def get_matching_explanation(self, obj):
+
+        return get_matching_explanation(obj)
 
 
 class CommitteeSubmissionListSerializer(serializers.ModelSerializer):

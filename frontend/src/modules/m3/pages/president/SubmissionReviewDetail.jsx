@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { presidentApi } from '../../api/m3Api'
+import MatchingExplanation from '../../components/MatchingExplanation'
 import '../../styles/m3.css'
 import '../../styles/president-dashboard.css'
 
@@ -118,6 +119,10 @@ function ReviewCard({ assignment, index }) {
           </strong>
         </div>
       </div>
+
+      <MatchingExplanation
+  explanation={assignment.matching_explanation}
+/>
 
       {assignment.is_overdue && (
         <div className="m3-pd-notice danger">
