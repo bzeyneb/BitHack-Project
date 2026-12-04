@@ -1,0 +1,267 @@
+
+from rest_framework import serializers
+
+from .models import Event, Validation
+
+
+# ==========================================
+# M1 : HISTORIQUE DES VALIDATIONS
+# ==========================================
+
+class M1ValidationSerializer(serializers.ModelSerializer):
+
+    validator_name = serializers.CharField(source="validator.username", read_only=True)
+
+    class Meta:
+        model = Validation
+
+        fields = [
+            "id",
+            "level",
+            "decision",
+            "comment",
+            "allocated_resources",
+            "validator_name",
+            "allocated_budget",
+            "budget_code",
+            "created_at",
+        ]
+
+        read_only_fields = fields
+
+
+# ==========================================
+# M1 : MANIFESTATIONS SCIENTIFIQUES
+# ==========================================
+
+class M1EventSerializer(serializers.ModelSerializer):
+
+    organizer_name = serializers.SerializerMethodField()
+
+    institution_name = serializers.CharField(
+        source="institution.name",
+        read_only=True
+    )
+
+    event_type_label = serializers.CharField(
+        source="get_event_type_display",
+        read_only=True
+    )
+
+    status_label = serializers.CharField(
+        source="get_status_display",
+        read_only=True
+    )
+
+    validations = M1ValidationSerializer(
+        many=True,
+        read_only=True
+    )
+
+    class Meta:
+
+        model = Event
+
+        fields = [
+            "id",
+            "title",
+            "slug",
+            "event_type",
+            "event_type_label",
+            "organizer",
+            "organizer_name",
+            "institution",
+            "institution_name",
+            "description",
+            "objectives",
+            "location",
+            "start_date",
+            "end_date",
+            "estimated_budget",
+            "approved_budget",
+            "budget_code",
+            "status",
+            "status_label",
+            "validations",
+            "submitted_at",
+            "published_at",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "slug",
+            "organizer",
+            "institution",
+            "approved_budget",
+            "budget_code",
+            "status",
+            "submitted_at",
+            "published_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    # Nom de l'organisateur
+
+    def get_organizer_name(self, obj):
+
+        return (
+            obj.organizer.get_full_name()
+            or obj.organizer.username
+        )
+
+    # Validation du titre
+
+    def validate_title(self, value):
+
+        value = value.strip()
+
+        if not value:
+            raise serializers.ValidationError(
+                "Le titre est obligatoire."
+            )
+
+        return value
+
+    # Validation du budget
+
+    def validate_estimated_budget(self, value):
+
+        if value < 0:
+            raise serializers.ValidationError(
+                "Le budget ne peut pas être négatif."
+            )
+
+        return value
+
+    # Validation des dates
+
+    def validate(self, attrs):
+
+        start_date = attrs.get(
+            "start_date",
+            getattr(self.instance, "start_date", None)
+        )
+
+        end_date = attrs.get(
+            "end_date",
+            getattr(self.instance, "end_date", None)
+        )
+
+        if start_date and end_date:
+
+            if end_date < start_date:
+
+                raise serializers.ValidationError({
+                    "end_date":
+                    "La date de fin doit être supérieure "
+                    "ou égale à la date de début."
+                })
+
+        return attrs
+
+# Serializer de décision N2
+
+class N2DecisionSerializer(serializers.Serializer):
+
+    decision = serializers.ChoiceField(
+        choices=["APPROVED", "REJECTED"]
+    )
+
+    comment = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=5000
+    )
+
+    allocated_resources = serializers.CharField(required=False, allow_blank=True, default="", max_length=5000)
+
+    def validate(self, attrs):
+
+        decision = attrs["decision"]
+
+        comment = attrs.get("comment", "").strip()
+
+        if decision == "REJECTED" and not comment:
+
+            raise serializers.ValidationError({
+                "comment": "Le motif du refus est obligatoire."
+            })
+
+        resources = attrs.get("allocated_resources", "").strip()
+        if decision == "APPROVED":
+            errors = {}
+            if not comment:
+                errors["comment"] = "L’avis scientifique est obligatoire."
+            if not resources:
+                errors["allocated_resources"] = "Précisez les ressources, ou indiquez Aucune."
+            if errors:
+                raise serializers.ValidationError(errors)
+        attrs["allocated_resources"] = resources if decision == "APPROVED" else ""
+        attrs["comment"] = comment
+
+        return attrs
+
+class N3DecisionSerializer(serializers.Serializer):
+
+    decision = serializers.ChoiceField(
+        choices=["APPROVED", "REJECTED"]
+    )
+
+    comment = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=5000
+    )
+
+    allocated_budget = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        min_value=0,
+        required=False
+    )
+
+    budget_code = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True
+    )
+
+    def validate(self, attrs):
+
+        decision = attrs["decision"]
+        comment = attrs.get("comment", "").strip()
+        budget = attrs.get("allocated_budget")
+        budget_code = attrs.get("budget_code", "").strip()
+
+        if decision == "REJECTED":
+            if not comment:
+                raise serializers.ValidationError({
+                    "comment": "Le motif du refus est obligatoire."
+                })
+
+        if decision == "APPROVED":
+
+            errors = {}
+
+            if budget is None:
+                errors["allocated_budget"] = (
+                    "Le budget accordé est obligatoire."
+                )
+
+            if not budget_code:
+                errors["budget_code"] = (
+                    "Le code budgétaire est obligatoire."
+                )
+
+            if errors:
+                raise serializers.ValidationError(errors)
+
+        attrs["comment"] = comment
+        attrs["budget_code"] = budget_code
+
+        return attrs
