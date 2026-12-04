@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './Editions.css'
+import Archivage from './Archivage'
 
 const API = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
 const EVENT_ID = Number(new URLSearchParams(window.location.search).get('event')) || 1
@@ -36,6 +37,15 @@ const DOCUMENTS = [
     format: 'PDF',
     chemin: 'abstracts.pdf',
     fichier: 'livre-des-resumes.pdf',
+    besoinCommunications: true,
+  },
+  {
+    cle: 'actes',
+    titre: "Livre d'actes",
+    detail: 'Versions finales des communications retenues, avec sommaire.',
+    format: 'PDF',
+    chemin: 'actes.pdf',
+    fichier: 'livre-d-actes.pdf',
     besoinCommunications: true,
   },
   {
@@ -244,7 +254,7 @@ function Editions() {
           )}
         </section>
       )}
-
+      <Archivage />
       <section className="editions-attestations" aria-label="Attestations">
         <h2 className="editions-section-titre">Attestations</h2>
         <p className="editions-section-aide">
