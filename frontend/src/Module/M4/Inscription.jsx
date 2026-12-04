@@ -34,29 +34,29 @@ function Inscription() {
   const categorie = categories.find((c) => String(c.id) === categorieId)
 
   const handleSubmit = async (e) => {
-  e.preventDefault()
-  setErreur(null)
-  try {
-    const r = await fetch(`${API}/api/payments/events/${EVENT_ID}/register/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        full_name: nom,
-        email: email,
-        category_id: Number(categorieId),
-      }),
-    })
-    const data = await r.json()
-    if (!r.ok) {
-      setErreur(data.error || "Erreur d'inscription")
-      return
+    e.preventDefault()
+    setErreur(null)
+    try {
+      const r = await fetch(`${API}/api/payments/events/${EVENT_ID}/register/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: nom,
+          email: email,
+          category_id: Number(categorieId),
+        }),
+      })
+      const data = await r.json()
+      if (!r.ok) {
+        setErreur(data.error || "Erreur d'inscription")
+        return
+      }
+      setReference(data.reference)
+      setEnvoye(true)
+    } catch {
+      setErreur('Serveur injoignable')
     }
-    setReference(data.reference)
-    setEnvoye(true)
-  } catch {
-    setErreur('Serveur injoignable')
   }
-}
 
   const payer = async (outcome) => {
     setErreur(null)
@@ -80,16 +80,16 @@ function Inscription() {
     }
   }
 
-    const payerParCarte = (e) => {
+  const payerParCarte = (e) => {
     e.preventDefault()
     const numero = carte.replace(/\s/g, '')
     if (!/^\d{16}$/.test(numero)) {
       setErreur('Numéro de carte invalide (16 chiffres)')
       return
     }
-        const m = expiration.match(/^(\d{2})\/(\d{2})$/)
+    const m = expiration.match(/^(\d{2})\/(\d{2})$/)
     if (!m) {
-      setErreur("Expiration invalide (format MM/AA)")
+      setErreur('Expiration invalide (format MM/AA)')
       return
     }
     const mois = Number(m[1])
@@ -100,7 +100,7 @@ function Inscription() {
       setErreur('Carte expirée ou date invalide')
       return
     }
-        if (!/^\d{3,4}$/.test(cvv)) {
+    if (!/^\d{3,4}$/.test(cvv)) {
       setErreur('Code CVV invalide (3 ou 4 chiffres)')
       return
     }
@@ -110,9 +110,8 @@ function Inscription() {
 
   if (categories.length === 0 && !erreur) return <p>Chargement...</p>
   if (categories.length === 0 && erreur) return <p>Erreur : {erreur}</p>
- 
 
-    if (envoye) {
+  if (envoye) {
     return (
       <div className="inscription">
         <h2>Inscription enregistrée</h2>
@@ -130,7 +129,7 @@ function Inscription() {
         </p>
         <p className="reference">Référence : {reference}</p>
 
-                {paiement === 'PAID' && (
+        {paiement === 'PAID' && (
           <>
             <a
               className="lien-recu"
@@ -172,7 +171,7 @@ function Inscription() {
               required
               placeholder="MM/AA"
               value={expiration}
-                            maxLength={5}
+              maxLength={5}
               onChange={(e) => {
                 const chiffres = e.target.value.replace(/\D/g, '').slice(0, 4)
                 setExpiration(
@@ -221,9 +220,13 @@ function Inscription() {
       </select>
 
       <p className="tarif">Tarif : <strong>{categorie.price} DA</strong></p>
-            {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 
       <button type="submit">S'inscrire</button>
+
+      <p style={{ fontSize: 14, color: '#6b7280', textAlign: 'center', marginTop: 16 }}>
+        Déjà inscrit ? <a href="/mon-inscription">Retrouver mon inscription</a>
+      </p>
     </form>
   )
 }
