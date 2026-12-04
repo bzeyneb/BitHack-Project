@@ -219,6 +219,23 @@ def receipt(request, reference):
     c.setFont("Helvetica-Bold", 13)
     c.drawCentredString(95, height - 475, "PAYÉ")
 
+    # QR Code de verification (page publique)
+    frontend = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    qr_img = qrcode.make(
+        f"{frontend}/verifier-inscription/{reg.reference}", border=1)
+    qr_buffer = io.BytesIO()
+    qr_img.save(qr_buffer, format="PNG")
+    qr_buffer.seek(0)
+    c.setFillColor(colors.white)
+    c.setStrokeColor(colors.HexColor("#c9ced6"))
+    c.roundRect(width - 190, height - 585, 140, 140, 8, fill=1, stroke=1)
+    c.drawImage(
+        ImageReader(qr_buffer), width - 182, height - 577, width=124, height=124
+    )
+    c.setFillColor(colors.HexColor("#6b7280"))
+    c.setFont("Helvetica", 8)
+    c.drawCentredString(width - 120, height - 598, "Verifier ce recu")
+
     c.save()
     buffer.seek(0)
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
@@ -250,9 +267,9 @@ def badge(request, reference):
     if reg.payment_status != Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Paiement requis"}, status=403)
 
-    url = request.build_absolute_uri(
-        f"/api/payments/registrations/{reg.reference}/verify/"
-    )
+    frontend = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    url = f"{frontend}/verifier-inscription/{reg.reference}"
+
     qr_img = qrcode.make(url, border=1)
     qr_buffer = io.BytesIO()
     qr_img.save(qr_buffer, format="PNG")
