@@ -17,6 +17,9 @@ urlpatterns = [
 
     # M4 / M5 : Inscriptions, paiements et documents
     path("api/payments/", include("payments_api.urls")),
+
+    # M3 V2 - Scientific program
+    path("api/programs/", include("programs.urls")),
 ]
 
 # Authentification DRF pour les tests locaux

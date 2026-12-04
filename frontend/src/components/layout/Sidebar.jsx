@@ -138,6 +138,12 @@ export default function Sidebar({
       allowed: hasRole('A2', 'N4'),
     },
     {
+      to: '/planning-scientifique',
+      label: 'Planning scientifique',
+      icon: 'calendar',
+      allowed: hasRole('A2', 'N1', 'N4'),
+    },
+    {
       to: '/validation-n2',
       label: 'Validation faculté',
       icon: 'building',

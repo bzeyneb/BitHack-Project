@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "documents",
     "core",
     "payments_api",
+    "programs",
 ]
 # Middleware
 MIDDLEWARE = [

@@ -12,7 +12,8 @@ import {
   useLocation,
   useSearchParams,
 } from 'react-router-dom'
-
+import ProgramDashboard from './modules/programs/pages/ProgramDashboard'
+import PublicProgram from './modules/programs/pages/PublicProgram'
 // Authentication commune
 import AuthProvider from './auth/AuthProvider'
 import ProtectedRoute from './auth/ProtectedRoute'
@@ -522,6 +523,20 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+
+            <Route
+              path="/planning-scientifique"
+              element={
+                <ProtectedRoute allowedRoles={['A2', 'N1', 'N4']}>
+                  <ProgramDashboard />
+                </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="/programme/:slug"
+  element={<PublicProgram />}
+/>
 
 
 <Route

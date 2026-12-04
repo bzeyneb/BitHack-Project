@@ -76,7 +76,7 @@ function getErrorMessage(data, status) {
 // CENTRAL HTTP CLIENT
 // ==========================================
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
   const {
     method = 'GET',
     body,
