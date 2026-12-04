@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import './Inscription.css'
+import LienEnLigne from './LienEnLigne'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
 const EVENT_ID = Number(new URLSearchParams(window.location.search).get('event')) || 1
@@ -15,6 +16,7 @@ function Inscription() {
   const [envoye, setEnvoye] = useState(false)
   const [erreur, setErreur] = useState(null)
   const [reference, setReference] = useState(null)
+  const [jeton, setJeton] = useState(null)
   const [paiement, setPaiement] = useState(null)
   const [carte, setCarte] = useState('')
   const [expiration, setExpiration] = useState('')
@@ -57,6 +59,7 @@ function Inscription() {
         return
       }
       setReference(data.reference)
+      setJeton(data.personal_token || null)
       setEnvoye(true)
     } catch {
       setErreur('Serveur injoignable')
@@ -158,6 +161,8 @@ function Inscription() {
             </a>
           </>
         )}
+
+        {paiement === 'PAID' && jeton && <LienEnLigne jeton={jeton} />}
 
         {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 

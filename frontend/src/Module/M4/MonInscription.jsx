@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import './Inscription.css'
+import LienEnLigne from './LienEnLigne'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
@@ -101,11 +102,15 @@ function MonInscription() {
         </a>
       )}
 
+      {data.badge_available && data.personal_token && (
+        <LienEnLigne jeton={data.personal_token} />
+      )}
+
       {data.badge_available &&
         (data.certificate_available ? (
           <a
             className="lien-recu"
-            style={{ background: '#b8860b' }}
+            style={{ background: '#b45309' }}
             href={`${base}/certificate/`}
             target="_blank"
             rel="noreferrer"
