@@ -1,11 +1,14 @@
 openapi: 3.0.3
 info:
-  title: API Inscriptions, paiement, badges et attestations (M4 et M5)
-  version: "1.0.0"
+  title: API Inscriptions, paiement, badges, attestations et éditions (M4, M5 et M6)
+  version: "1.1.0"
   description: |
     API du module `payments_api` : inscription par catégorie, paiement simulé
     (passerelle SATIM/CIB/Dahabia simulée), reçu, badge, pointage ATS,
-    attestation de participation et pages publiques de vérification.
+    attestation de participation, participation en ligne par lien personnel,
+    éditions (liste des participants, feuille d'émargement, livre des résumés),
+    attestations d'évaluateur, de comité d'organisation et de bénévolat, et
+    pages publiques de vérification.
 
     **Paiement simulé** : aucune donnée de carte n'est envoyée ni stockée.
     Le champ `outcome` de la route `pay` force un succès ou un échec.
@@ -23,13 +26,16 @@ tags:
   - name: ATS (M5)
   - name: Consultation des rôles (M4)
   - name: Vérification publique (M5)
+  - name: Participation en ligne (M4)
+  - name: Éditions (M6)
+  - name: Attestations (M6)
 
 paths:
   /events/{event_id}/categories/:
     get:
       tags: [Inscription (M4)]
       summary: Catégories d'inscription et tarifs d'un événement
-      description: Le tarif dépend de la catégorie (communicant, auditeur, étudiant). Seules les catégories actives sont listées.
+      description: Le tarif dépend de la catégorie (communicant, auditeur, étudiant) et du mode de participation. `price` est le tarif en présentiel, `online_price` le tarif en ligne (identique si l'organisateur n'en a pas fixé un autre). Un tarif à 0 signifie une inscription gratuite. Seules les catégories actives sont listées.
       parameters:
         - $ref: "#/components/parameters/EventId"
       responses:
@@ -48,8 +54,16 @@ paths:
       summary: S'inscrire à un événement
       description: |
         Crée une inscription « en attente de paiement ». Le montant est lu côté
-        serveur depuis la catégorie, jamais depuis le client. Un même email ne
-        peut s'inscrire qu'une fois par événement.
+        serveur depuis la catégorie et le mode choisi, jamais depuis le client.
+        Un tarif à 0 donne une inscription confirmée immédiatement (`PAID`), sans
+        paiement. Un même email ne peut s'inscrire qu'une fois par événement.
+
+        Le **consentement** au traitement des données est obligatoire (loi 18-07).
+        En présentiel, l'inscription est refusée (409) quand la capacité maximale
+        fixée par l'organisateur est atteinte.
+
+        Pour une inscription **en ligne**, la réponse contient `personal_token` :
+        il sert à construire le lien personnel de connexion (`/rejoindre/{token}`).
       parameters:
         - $ref: "#/components/parameters/EventId"
       requestBody:
@@ -58,7 +72,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [full_name, email, category_id]
+              required: [full_name, email, category_id, consent]
               properties:
                 full_name:
                   type: string
@@ -70,6 +84,14 @@ paths:
                 category_id:
                   type: integer
                   example: 1
+                mode:
+                  type: string
+                  enum: [ONSITE, ONLINE]
+                  default: ONSITE
+                  description: Participation en présentiel ou en ligne
+                consent:
+                  type: boolean
+                  description: Doit valoir `true` (consentement explicite, loi 18-07)
       responses:
         "201":
           description: Inscription créée
@@ -86,14 +108,22 @@ paths:
                     example: "3000.00"
                   payment_status:
                     $ref: "#/components/schemas/PaymentStatus"
+                  mode:
+                    type: string
+                    enum: [ONSITE, ONLINE]
+                  personal_token:
+                    type: string
+                    format: uuid
+                    nullable: true
+                    description: Jeton du lien personnel, renseigné uniquement pour une inscription en ligne
         "400":
-          description: JSON invalide, nom manquant, email invalide ou catégorie invalide
+          description: JSON invalide, nom manquant, email invalide, mode invalide, consentement absent ou catégorie invalide
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: Cet email est déjà inscrit à cet événement
+          description: Cet email est déjà inscrit à cet événement, ou capacité en présentiel atteinte
           content:
             application/json:
               schema:
@@ -393,7 +423,8 @@ paths:
       tags: [ATS (M5)]
       summary: Connexion du personnel ATS
       description: |
-        Réservé aux utilisateurs du groupe `A3` (personnel ATS). Renvoie un jeton signé valable
+        Réservé au personnel ATS (groupe `A3`) et aux étudiants bénévoles (groupe `A1`)
+        explicitement affectés à au moins un événement. Renvoie un jeton signé valable
         8 heures, à envoyer dans `Authorization: Bearer <jeton>`.
         Après 10 échecs en 15 minutes pour un même identifiant, la connexion est
         bloquée (429).
@@ -654,6 +685,320 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /join/{token}/:
+    post:
+      tags: [Participation en ligne (M4)]
+      summary: Rejoindre l'événement par lien personnel (la connexion vaut pointage)
+      description: |
+        Le participant en ligne ouvre son lien personnel puis confirme. Sa
+        présence est enregistrée une seule fois (appel répété : `already_joined`
+        vaut `true`). Le jeton est secret ; aucune autre authentification.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Présence enregistrée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  full_name:
+                    type: string
+                  event:
+                    type: string
+                  already_joined:
+                    type: boolean
+                  joined_at:
+                    type: string
+                    format: date-time
+        "400":
+          description: Inscription en présentiel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+        "402":
+          description: Paiement non confirmé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+        "404":
+          description: Lien invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/editions/:
+    get:
+      tags: [Éditions (M6)]
+      summary: Chiffres clés des éditions d'un événement
+      description: |
+        Même contrôle d'accès que la consultation des inscrits (session ; organisateur
+        de l'événement, ou N1 à N3 en lecture seule).
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Nombre d'inscrits, de payés, de présents et de communications retenues
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event:
+                    type: string
+                  participants:
+                    type: integer
+                  paid:
+                    type: integer
+                  present:
+                    type: integer
+                  communications:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+
+  /org/events/{event_id}/participants.pdf:
+    get:
+      tags: [Éditions (M6)]
+      summary: Liste des participants par catégorie (PDF)
+      description: Mode, statut de paiement et présence de chaque participant, groupés par catégorie.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/participants.csv:
+    get:
+      tags: [Éditions (M6)]
+      summary: Liste des participants (CSV)
+      description: Séparateur point-virgule, encodage UTF-8 avec BOM. Les cellules commençant par `=`, `+`, `-` ou `@` sont neutralisées contre l'injection de formules.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Fichier CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/emargement.pdf:
+    get:
+      tags: [Éditions (M6)]
+      summary: Feuille d'émargement (PDF)
+      description: Participants en présentiel dont le paiement est confirmé, avec une colonne de signature. Les participants en ligne sont pointés par leur connexion.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/abstracts.pdf:
+    get:
+      tags: [Éditions (M6)]
+      summary: Livre des résumés (PDF)
+      description: |
+        Communications acceptées dont au moins un auteur est inscrit et a payé,
+        groupées par thème, avec sommaire. Seuls les noms et affiliations des auteurs
+        sont publiés (loi 18-07) ; une communication retirée n'y figure pas.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Événement introuvable, ou aucune communication retenue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/attestations/:
+    get:
+      tags: [Attestations (M6)]
+      summary: Personnes pouvant recevoir une attestation
+      description: |
+        - **Évaluateur** : membre du comité scientifique dont toutes les évaluations sont rendues.
+        - **Comité d'organisation** et **bénévole** : membres déclarés par l'organisateur.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Liste des personnes éligibles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event:
+                    type: string
+                  attestations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          $ref: "#/components/schemas/AttestationKind"
+                        ref_id:
+                          type: integer
+                        name:
+                          type: string
+                        role:
+                          type: string
+                        revoked:
+                          type: boolean
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+
+  /org/events/{event_id}/attestations/{kind}/{ref_id}.pdf:
+    get:
+      tags: [Attestations (M6)]
+      summary: Attestation (PDF avec QR code de vérification)
+      description: Le code de vérification est créé au premier téléchargement et reste identique ensuite. Une attestation révoquée n'est plus téléchargeable.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/AttestationKind"
+        - name: ref_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Rôle non autorisé, ou attestation révoquée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Événement introuvable, ou aucune attestation ne peut être délivrée à cette personne
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /attestations/{code}/verify/:
+    get:
+      tags: [Vérification publique (M5)]
+      summary: Vérifier une attestation d'évaluateur, de comité d'organisation ou de bénévolat
+      description: Route publique appelée par la page ouverte depuis le QR code.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Attestation connue (`valid` vaut `false` si elle est révoquée)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                  kind:
+                    $ref: "#/components/schemas/AttestationKind"
+                  kind_label:
+                    type: string
+                  full_name:
+                    type: string
+                  role:
+                    type: string
+                  event:
+                    type: string
+                  issued_at:
+                    type: string
+                    format: date-time
+        "404":
+          description: Code inconnu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                    example: false
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
 components:
   securitySchemes:
     cookieAuth:
@@ -702,6 +1047,18 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Rôle non autorisé, ou organisateur d'un autre événement
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    EventNotFound:
+      description: Événement introuvable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TooManyRequests:
       description: Trop de requêtes, réessayer plus tard
       content:
@@ -715,6 +1072,15 @@ components:
       properties:
         error:
           type: string
+    DetailError:
+      type: object
+      properties:
+        detail:
+          type: string
+    AttestationKind:
+      type: string
+      enum: [EVALUATOR, ORGANIZER, VOLUNTEER]
+      description: Évaluateur, membre du comité d'organisation, bénévole
     PaymentStatus:
       type: string
       enum: [PENDING, PAID, FAILED]
@@ -733,6 +1099,11 @@ components:
         price:
           type: string
           example: "3000.00"
+          description: Tarif en présentiel
+        online_price:
+          type: string
+          example: "1500.00"
+          description: Tarif en ligne
     RegistrationStatus:
       type: object
       properties:
@@ -757,6 +1128,15 @@ components:
           type: boolean
         certificate_available:
           type: boolean
+        mode:
+          type: string
+          enum: [ONSITE, ONLINE]
+        personal_token:
+          type: string
+          format: uuid
+          nullable: true
+          description: Jeton du lien personnel (inscription en ligne uniquement)
         event_end:
           type: string
+          nullable: true
           format: date-time
