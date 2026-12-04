@@ -18,4 +18,5 @@ urlpatterns = [
     path("registrations/<uuid:reference>/status/", views.registration_status),
     path("webhook/", views.payment_webhook),
     path("org/events/<int:event_id>/registrations/", views.org_registrations),
+    path("join/<uuid:token>/", views.join_online, name="join-online"),
 ]

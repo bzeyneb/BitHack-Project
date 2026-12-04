@@ -30,6 +30,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from events.models import Event
+from django.contrib.auth import get_user_model
+from django.views.decorators.csrf import csrf_exempt
 
 
 # ---------------------------------------------------------------
@@ -848,3 +850,43 @@ def certificate(request, reference):
     c.save()
     buffer.seek(0)
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
+
+
+@csrf_exempt
+@require_POST
+@limiter("rejoindre", 30, 60)
+def join_online(request, token):
+    """Le participant en ligne ouvre son lien personnel : sa connexion vaut pointage (RG-16)."""
+    info = (
+        RegistrationInfo.objects.select_related("registration__event")
+        .filter(personal_token=token)
+        .first()
+    )
+    if info is None:
+        return JsonResponse({"detail": "Lien invalide."}, status=404)
+
+    reg = info.registration
+    if info.mode != RegistrationInfo.Mode.ONLINE:
+        return JsonResponse({"detail": "Cette inscription est en présentiel."}, status=400)
+    if reg.payment_status != Registration.PaymentStatus.PAID:
+        return JsonResponse({"detail": "Paiement non confirmé."}, status=402)
+
+    User = get_user_model()
+    systeme, cree = User.objects.get_or_create(
+        username="pointage-en-ligne", defaults={"is_active": True}
+    )
+    if cree:
+        systeme.set_unusable_password()
+        systeme.save()
+
+    presence, nouvelle = Attendance.objects.get_or_create(
+        registration=reg, defaults={"checked_by": systeme}
+    )
+    return JsonResponse(
+        {
+            "full_name": reg.full_name,
+            "event": str(reg.event),
+            "already_joined": not nouvelle,
+            "joined_at": presence.checked_at.isoformat(),
+        }
+    )

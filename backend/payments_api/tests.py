@@ -14,6 +14,10 @@ from documents.models import Attendance
 from events.models import Event
 from registrations.models import Payment, Registration, RegistrationCategory
 
+import uuid
+from django.utils import timezone
+from .models import RegistrationInfo
+
 from .models import EventATS, EventConfig
 import hashlib
 import hmac
@@ -516,3 +520,43 @@ class BenevoleTests(BaseTest):
         self.assertEqual(r.status_code, 403)
         self.assertFalse(Attendance.objects.filter(
             registration=autre).exists())
+
+
+class LienEnLigneTests(BaseTest):
+    def en_ligne(self, statut=Registration.PaymentStatus.PAID, mode=None):
+        reg = self.inscrire(statut=statut)
+        info = RegistrationInfo.objects.create(
+            registration=reg,
+            mode=mode or RegistrationInfo.Mode.ONLINE,
+            consent_at=timezone.now(),
+        )
+        return reg, info
+
+    def test_connexion_vaut_pointage_et_reste_unique(self):
+        reg, info = self.en_ligne()
+        url = f"/api/payments/join/{info.personal_token}/"
+
+        r1 = self.post_json(url)
+        self.assertEqual(r1.status_code, 200)
+        self.assertFalse(r1.json()["already_joined"])
+
+        r2 = self.post_json(url)
+        self.assertEqual(r2.status_code, 200)
+        self.assertTrue(r2.json()["already_joined"])
+        self.assertEqual(Attendance.objects.filter(
+            registration=reg).count(), 1)
+
+    def test_lien_inconnu(self):
+        r = self.post_json(f"/api/payments/join/{uuid.uuid4()}/")
+        self.assertEqual(r.status_code, 404)
+
+    def test_paiement_non_confirme(self):
+        reg, info = self.en_ligne(statut=Registration.PaymentStatus.PENDING)
+        r = self.post_json(f"/api/payments/join/{info.personal_token}/")
+        self.assertEqual(r.status_code, 402)
+        self.assertFalse(Attendance.objects.filter(registration=reg).exists())
+
+    def test_inscription_presentiel_refusee(self):
+        reg, info = self.en_ligne(mode=RegistrationInfo.Mode.ONSITE)
+        r = self.post_json(f"/api/payments/join/{info.personal_token}/")
+        self.assertEqual(r.status_code, 400)
