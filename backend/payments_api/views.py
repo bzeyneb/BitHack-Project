@@ -268,7 +268,7 @@ def receipt(request, reference):
         ("Date", f"{payment.confirmed_at:%d/%m/%Y %H:%M}"),
         ("Transaction", str(payment.transaction_ref)),
     ]
-    y = height - 185
+    y = height - 178  # modifié (était 185)
     for label, valeur in lignes:
         c.setFillColor(colors.HexColor("#6b7280"))
         c.setFont("Helvetica", 10)
@@ -276,7 +276,7 @@ def receipt(request, reference):
         c.setFillColor(colors.black)
         c.setFont("Helvetica-Bold", 12)
         c.drawString(70, y - 16, valeur)
-        y -= 36
+        y -= 33  # modifié (était 36)
 
     # Statut
     c.setFillColor(colors.HexColor("#16a34a"))
