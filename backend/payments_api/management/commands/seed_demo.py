@@ -48,7 +48,7 @@ class Command(BaseCommand):
             )
             categories.append(categorie)
 
-        pointeur = get_user_model().objects.filter(groups__name="ATS").first()
+        pointeur = get_user_model().objects.filter(groups__name="A3").first()
         maintenant = timezone.now()
         crees = 0
         pointes = 0

@@ -53,7 +53,7 @@ class BaseTest(TestCase):
             price=3000,
         )
 
-        groupe, _ = Group.objects.get_or_create(name="ATS")
+        groupe, _ = Group.objects.get_or_create(name="A3")
         self.ats = User.objects.create_user("ats_test", password=MOT_DE_PASSE)
         self.ats.groups.add(groupe)
         EventATS.objects.create(event=self.evenement, user=self.ats)

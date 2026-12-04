@@ -27,7 +27,7 @@ class Command(BaseCommand):
         user.is_active = True
         user.save()
 
-        groupe, _ = Group.objects.get_or_create(name="ATS")
+        groupe, _ = Group.objects.get_or_create(name="A3")
         user.groups.add(groupe)
 
         affectations = 0

@@ -462,7 +462,7 @@ def ats_required(view):
             user = User.objects.get(pk=data["uid"], is_active=True)
         except (signing.BadSignature, User.DoesNotExist, KeyError):
             return JsonResponse({"error": "Authentification requise"}, status=401)
-        if not user.groups.filter(name="ATS").exists():
+        if not user.groups.filter(name="A3").exists():
             return JsonResponse({"error": "Acces reserve a l'ATS"}, status=403)
         request.ats_user = user
         return view(request, *args, **kwargs)
@@ -487,7 +487,7 @@ def ats_login(request):
 
     user = authenticate(request, username=identifiant,
                         password=body.get("password"))
-    if user is None or not user.groups.filter(name="ATS").exists():
+    if user is None or not user.groups.filter(name="A3").exists():
         _compter(cle_echecs, ECHECS_ATS_FENETRE)
         return JsonResponse({"error": "Identifiants invalides"}, status=401)
 
