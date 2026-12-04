@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
+import ListeInscrits from './ListeInscrits'
 import '../M4/Inscription.css'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
@@ -31,12 +32,19 @@ function Pointage() {
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [camera, setCamera] = useState(false)
+  const [onglet, setOnglet] = useState('pointage')
 
   const deconnexion = () => {
     garderJeton('')
     setToken('')
     setCamera(false)
     setResultat(null)
+    setOnglet('pointage')
+  }
+
+  const changerOnglet = (nom) => {
+    setCamera(false)
+    setOnglet(nom)
   }
 
   const connexion = async (e) => {
@@ -144,55 +152,86 @@ function Pointage() {
 
   return (
     <div className="inscription">
-      <h2>Pointage à l'entrée</h2>
+      <h2>Espace ATS</h2>
 
-      <button
-        type="button"
-        onClick={() => setCamera(!camera)}
-        style={{ background: camera ? '#6b7280' : '#2563eb' }}
-      >
-        {camera ? 'Arrêter la caméra' : 'Scanner le badge avec la caméra'}
-      </button>
-
-      {camera && <div id="lecteur" style={{ marginTop: 12 }} />}
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          pointer(reference)
-        }}
-      >
-        <label htmlFor="ref">Ou saisir la référence</label>
-        <input
-          id="ref"
-          placeholder="Référence du participant"
-          value={reference}
-          onChange={(e) => setReference(e.target.value)}
-        />
-        <button type="submit" style={{ marginTop: 8 }}>Pointer</button>
-      </form>
-
-      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
-
-      {resultat && (
-        <div
-          style={{
-            marginTop: 16,
-            padding: 16,
-            borderRadius: 12,
-            textAlign: 'center',
-            background: resultat.already_checked_in ? '#fef3c7' : '#dcfce7',
-            color: resultat.already_checked_in ? '#92400e' : '#166534',
-          }}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button
+          type="button"
+          onClick={() => changerOnglet('pointage')}
+          style={{ background: onglet === 'pointage' ? '#2563eb' : '#6b7280' }}
         >
-          <p style={{ margin: 0, fontWeight: 600 }}>
-            {resultat.already_checked_in ? 'DÉJÀ POINTÉ' : 'PRÉSENCE ENREGISTRÉE'}
-          </p>
-          <p style={{ margin: '8px 0 0', fontSize: 28, fontWeight: 700 }}>
-            {resultat.full_name}
-          </p>
-          <p style={{ margin: 0, fontSize: 18 }}>{resultat.category}</p>
-        </div>
+          Pointage
+        </button>
+        <button
+          type="button"
+          onClick={() => changerOnglet('inscrits')}
+          style={{ background: onglet === 'inscrits' ? '#2563eb' : '#6b7280' }}
+        >
+          Inscrits
+        </button>
+      </div>
+
+      {onglet === 'pointage' && (
+        <>
+          <button
+            type="button"
+            onClick={() => setCamera(!camera)}
+            style={{ background: camera ? '#6b7280' : '#2563eb' }}
+          >
+            {camera ? 'Arrêter la caméra' : 'Scanner le badge avec la caméra'}
+          </button>
+
+          {camera && <div id="lecteur" style={{ marginTop: 12 }} />}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              pointer(reference)
+            }}
+          >
+            <label htmlFor="ref">Ou saisir la référence</label>
+            <input
+              id="ref"
+              placeholder="Référence du participant"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+            <button type="submit" style={{ marginTop: 8 }}>Pointer</button>
+          </form>
+
+          {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+
+          {resultat && (
+            <div
+              style={{
+                marginTop: 16,
+                padding: 16,
+                borderRadius: 12,
+                textAlign: 'center',
+                background: resultat.already_checked_in ? '#fef3c7' : '#dcfce7',
+                color: resultat.already_checked_in ? '#92400e' : '#166534',
+              }}
+            >
+              <p style={{ margin: 0, fontWeight: 600 }}>
+                {resultat.already_checked_in ? 'DÉJÀ POINTÉ' : 'PRÉSENCE ENREGISTRÉE'}
+              </p>
+              <p style={{ margin: '8px 0 0', fontSize: 28, fontWeight: 700 }}>
+                {resultat.full_name}
+              </p>
+              <p style={{ margin: 0, fontSize: 18 }}>{resultat.category}</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {onglet === 'inscrits' && (
+        <ListeInscrits
+          token={token}
+          onExpire={() => {
+            deconnexion()
+            setErreur('Session expirée : reconnecte-toi')
+          }}
+        />
       )}
 
       <button
