@@ -391,7 +391,7 @@ def registration_status(request, reference):
             "badge_available": paye,
             "present": present,
             "certificate_available": present and attestation_ouverte(reg.event),
-            "event_end": reg.event.end_date.isoformat(),
+            "event_end": reg.event.end_date.isoformat() if reg.event.end_date else None,
         }
     )
 
@@ -763,6 +763,8 @@ def attestation_ouverte(evenement):
     """
     if os.environ.get("ATTESTATION_APRES_FIN", "true").lower() == "false":
         return True
+    if evenement.end_date is None:
+        return False
     return timezone.now() >= evenement.end_date
 
 
