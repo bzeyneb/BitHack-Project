@@ -1,0 +1,749 @@
+
+import { useEffect, useRef, useState } from 'react'
+import { presidentApi } from '../../api/m3Api'
+import '../../styles/m3.css'
+import '../../styles/president-dashboard.css'
+
+const DECISIONS = [
+  {
+    value: 'ACCEPTED',
+    label: 'Accepter',
+    color: 'success',
+    description: 'La communication est acceptée.',
+  },
+  {
+    value: 'REJECTED',
+    label: 'Refuser',
+    color: 'danger',
+    description: 'La communication est refusée.',
+  },
+  {
+    value: 'MINOR_REVISION',
+    label: 'Révision mineure',
+    color: 'warning',
+    description: 'Des corrections sont demandées.',
+  },
+]
+
+const STATUS_COLORS = {
+  SUBMITTED: 'warning',
+  UNDER_REVIEW: 'purple',
+  REVIEWED: 'blue',
+  DECIDED: 'success',
+  ASSIGNED: 'warning',
+  IN_PROGRESS: 'purple',
+  COMPLETED: 'success',
+}
+
+function formatDate(value) {
+  if (!value) return '—'
+  return new Date(value).toLocaleString('fr-FR')
+}
+
+function formatScore(value) {
+  if (value == null) return '—'
+  return Number(value).toFixed(2)
+}
+
+function ProgressBar({ value }) {
+  const progress = Math.max(
+    0,
+    Math.min(100, Number(value) || 0)
+  )
+
+  return (
+    <div
+      className="m3-president-progress-track"
+      role="progressbar"
+      aria-label="Progression"
+      aria-valuenow={progress}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <div style={{ width: `${progress}%` }} />
+    </div>
+  )
+}
+
+function StatusBadge({ status, label }) {
+  return (
+    <span
+      className={`m3-president-badge ${
+        STATUS_COLORS[status] || 'neutral'
+      }`}
+    >
+      {label || status}
+    </span>
+  )
+}
+
+function ReviewCard({ assignment, index }) {
+  const review = assignment.review
+
+  return (
+    <article className="m3-card m3-pd-review">
+      <div className="m3-pd-review-header">
+        <div className="m3-pd-reviewer">
+          <div className="m3-pd-avatar">
+            R{index + 1}
+          </div>
+
+          <div>
+            <h3>{assignment.reviewer_name}</h3>
+
+            <p className="m3-muted">
+              {assignment.institution}
+            </p>
+          </div>
+        </div>
+
+        <StatusBadge
+          status={assignment.status}
+          label={assignment.status_label}
+        />
+      </div>
+
+      <div className="m3-pd-meta">
+        <div>
+          <small>Date d'attribution</small>
+          <strong>
+            {formatDate(assignment.assigned_at)}
+          </strong>
+        </div>
+
+        <div>
+          <small>Date limite</small>
+          <strong>
+            {formatDate(assignment.deadline)}
+          </strong>
+        </div>
+      </div>
+
+      {assignment.is_overdue && (
+        <div className="m3-pd-notice danger">
+          ⚠ Cette évaluation est en retard.
+        </div>
+      )}
+
+      {!review && (
+        <div className="m3-pd-notice neutral">
+          L'évaluation scientifique n'a pas encore
+          été soumise.
+        </div>
+      )}
+
+      {review && (
+        <>
+          <div className="m3-pd-review-score">
+            <div>
+              <small>Score officiel pondéré</small>
+
+              <strong>
+                {formatScore(review.global_score)}
+                <span> / 100</span>
+              </strong>
+            </div>
+
+            <span className="m3-president-badge success">
+              Évaluation enregistrée
+            </span>
+          </div>
+
+          <section className="m3-pd-criteria">
+            <h4>Notes par critère scientifique</h4>
+
+            {Object.entries(review.scores || {}).map(
+              ([criterion, score]) => (
+                <div
+                  className="m3-pd-criterion"
+                  key={criterion}
+                >
+                  <div className="m3-president-progress-label">
+                    <span>{criterion}</span>
+
+                    <strong>{score} / 100</strong>
+                  </div>
+
+                  <ProgressBar value={score} />
+                </div>
+              )
+            )}
+          </section>
+
+          <div className="m3-pd-comment">
+            <h4>Commentaire destiné à l'auteur</h4>
+
+            <p>
+              {review.author_comment ||
+                'Aucun commentaire.'}
+            </p>
+          </div>
+
+          <div className="m3-pd-comment confidential">
+            <h4>🔒 Commentaire confidentiel</h4>
+
+            <small>
+              Réservé au comité scientifique.
+              Non communiqué à l'auteur.
+            </small>
+
+            <p>
+              {review.confidential_comment ||
+                'Aucun commentaire confidentiel.'}
+            </p>
+          </div>
+
+          <p className="m3-muted">
+            Évaluation soumise le{' '}
+            {formatDate(review.submitted_at)}
+          </p>
+        </>
+      )}
+    </article>
+  )
+}
+
+export default function SubmissionReviewDetail({
+  submission,
+  onBack,
+}) {
+  const submissionId = submission?.id
+
+  const [detail, setDetail] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [retry, setRetry] = useState(0)
+
+  const [selectedDecision, setSelectedDecision] =
+    useState('')
+
+  const [confirmed, setConfirmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const actionLock = useRef(false)
+
+  useEffect(() => {
+    if (!submissionId) return
+
+    const controller = new AbortController()
+
+    presidentApi
+      .getSubmission(
+        submissionId,
+        controller.signal
+      )
+      .then(data => {
+        if (!controller.signal.aborted) {
+          setDetail(data)
+          setError('')
+        }
+      })
+      .catch(err => {
+        if (
+          err.name !== 'AbortError' &&
+          !controller.signal.aborted
+        ) {
+          setError(err.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      })
+
+    return () => controller.abort()
+  }, [submissionId, retry])
+
+  function refresh() {
+    setLoading(true)
+    setError('')
+    setRetry(value => value + 1)
+  }
+
+  async function handleAssign() {
+    if (
+      actionLock.current ||
+      detail?.status !== 'SUBMITTED'
+    ) return
+
+    actionLock.current = true
+    setBusy(true)
+    setActionError('')
+    setSuccess('')
+
+    try {
+      const response =
+        await presidentApi.assignReviewers(submissionId)
+
+      setSuccess(
+        response.message ||
+        'Attribution effectuée avec succès.'
+      )
+
+      refresh()
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      actionLock.current = false
+      setBusy(false)
+    }
+  }
+
+  async function handleDecision() {
+    if (
+      actionLock.current ||
+      !detail?.ready_for_decision ||
+      detail.decision !== 'PENDING' ||
+      !selectedDecision ||
+      !confirmed
+    ) return
+
+    actionLock.current = true
+    setBusy(true)
+    setActionError('')
+    setSuccess('')
+
+    try {
+      const response =
+        await presidentApi.decideSubmission(
+          submissionId,
+          selectedDecision
+        )
+
+      setSuccess(
+        response.message ||
+        'Décision enregistrée avec succès.'
+      )
+
+      setSelectedDecision('')
+      setConfirmed(false)
+
+      refresh()
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      actionLock.current = false
+      setBusy(false)
+    }
+  }
+
+  const decided =
+    detail?.decision &&
+    detail.decision !== 'PENDING'
+
+  const canDecide =
+    detail?.ready_for_decision && !decided
+
+  const assignments = detail?.assignments || []
+
+  const currentDecision = DECISIONS.find(
+    item => item.value === detail?.decision
+  )
+
+  return (
+    <div className="m3-app m3-president">
+      <header className="m3-president-nav">
+        <div className="m3-container">
+          <div className="m3-president-brand">
+            <span>U</span>
+
+            <div>
+              <h2>UniScience</h2>
+              <small>Dossier scientifique</small>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="m3-btn m3-btn-outline"
+            disabled={busy}
+            onClick={onBack}
+          >
+            ← Tableau de bord
+          </button>
+        </div>
+      </header>
+
+      <main className="m3-container m3-president-main">
+        {!submissionId && (
+          <div className="m3-error">
+            Aucune communication sélectionnée.
+          </div>
+        )}
+
+        {loading && submissionId && (
+          <div className="m3-empty" role="status">
+            <div className="m3-spinner" />
+            Chargement du dossier scientifique...
+          </div>
+        )}
+
+        {error && (
+          <div className="m3-error" role="alert">
+            <p>{error}</p>
+
+            <button
+              type="button"
+              className="m3-btn m3-btn-outline"
+              onClick={refresh}
+            >
+              Réessayer
+            </button>
+          </div>
+        )}
+
+        {success && (
+          <div
+            className="m3-pd-notice success"
+            role="status"
+          >
+            ✓ {success}
+          </div>
+        )}
+
+        {!loading && !error && detail && (
+          <>
+            <section className="m3-president-hero">
+              <span className="m3-president-eyebrow">
+                DOSSIER SCIENTIFIQUE ·
+                COMMUNICATION #{detail.id}
+              </span>
+
+              <h1>{detail.title}</h1>
+
+              <p>{detail.event_title}</p>
+
+              <div className="m3-pd-hero-meta">
+                <span>{detail.theme_name}</span>
+                <span>Version {detail.version}</span>
+
+                <StatusBadge
+                  status={detail.status}
+                  label={detail.status_label}
+                />
+              </div>
+
+              <div className="m3-pd-hero-progress">
+                <div className="m3-president-progress-label">
+                  <span>Progression des évaluations</span>
+
+                  <strong>
+                    {detail.completed_reviews}
+                    {' / '}
+                    {detail.required_reviews}
+                  </strong>
+                </div>
+
+                <ProgressBar value={detail.progress} />
+              </div>
+            </section>
+
+            <section className="m3-president-stats">
+              {[
+                {
+                  label: 'Score moyen',
+                  value: formatScore(detail.average_score),
+                },
+                {
+                  label: 'Reviewers attribués',
+                  value: detail.total_assignments,
+                },
+                {
+                  label: 'Évaluations terminées',
+                  value: `${detail.completed_reviews} / ${detail.required_reviews}`,
+                },
+              ].map(item => (
+                <article
+                  className="m3-card m3-president-stat"
+                  key={item.label}
+                >
+                  <strong>{item.value}</strong>
+                  <span>{item.label}</span>
+                </article>
+              ))}
+            </section>
+
+            <section className="m3-card m3-pd-section">
+              <h2>1. Informations de la communication</h2>
+
+              <div className="m3-pd-meta">
+                <div>
+                  <small>Référence</small>
+                  <strong>{detail.reference}</strong>
+                </div>
+
+                <div>
+                  <small>Date de soumission</small>
+
+                  <strong>
+                    {formatDate(detail.submitted_at)}
+                  </strong>
+                </div>
+              </div>
+
+              <h3>Résumé scientifique</h3>
+
+              <p className="m3-pd-long-text">
+                {detail.abstract}
+              </p>
+
+              <h3>Mots-clés</h3>
+
+              <div className="m3-pd-keywords">
+                {String(detail.keywords || '')
+                  .split(/[,;]+/)
+                  .filter(item => item.trim())
+                  .map((keyword, index) => (
+                    <span
+                      className="m3-president-badge purple"
+                      key={index}
+                    >
+                      {keyword.trim()}
+                    </span>
+                  ))}
+              </div>
+            </section>
+
+            <section className="m3-card m3-pd-section">
+              <h2>2. Auteurs et affiliations</h2>
+
+              <div className="m3-pd-notice neutral">
+                🔒 Informations réservées au président.
+                Elles ne sont pas affichées aux reviewers.
+              </div>
+
+              {(detail.authors || []).map(author => (
+                <div
+                  className="m3-pd-author"
+                  key={author.id || author.author_order}
+                >
+                  <span className="m3-pd-avatar">
+                    {author.author_order}
+                  </span>
+
+                  <div>
+                    <strong>{author.full_name}</strong>
+
+                    <p>{author.email}</p>
+
+                    <small className="m3-muted">
+                      {author.institution_name}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </section>
+
+            <section className="m3-card m3-pd-section">
+              <h2>3. Attribution intelligente</h2>
+
+              <div className="m3-pd-notice purple">
+                <strong>
+                  AI-Powered Reviewer Matching
+                </strong>
+
+                <p>
+                  Analyse de la pertinence scientifique,
+                  de l'expertise, des conflits d'intérêts
+                  et de la charge de travail.
+                </p>
+              </div>
+
+              {detail.status === 'SUBMITTED' ? (
+                <>
+                  <p className="m3-muted">
+                    L'attribution est soumise aux règles
+                    métier et aux dates de la manifestation.
+                  </p>
+
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-primary"
+                    disabled={busy}
+                    onClick={handleAssign}
+                  >
+                    {busy
+                      ? 'Attribution en cours...'
+                      : 'Lancer le Matching automatique →'}
+                  </button>
+                </>
+              ) : (
+                <div className="m3-pd-notice success">
+                  ✓ {detail.total_assignments} reviewer(s)
+                  attribué(s) à cette communication.
+                </div>
+              )}
+            </section>
+
+            <section className="m3-pd-section">
+              <h2>4. Évaluations scientifiques</h2>
+
+              <p className="m3-muted">
+                {detail.completed_reviews} évaluation(s)
+                terminée(s) sur {detail.required_reviews}.
+              </p>
+
+              {assignments.length === 0 && (
+                <div className="m3-card m3-empty">
+                  Aucun reviewer attribué.
+                </div>
+              )}
+
+              {assignments.map((assignment, index) => (
+                <ReviewCard
+                  key={assignment.id}
+                  assignment={assignment}
+                  index={index}
+                />
+              ))}
+            </section>
+
+            <section className="m3-card m3-pd-section">
+              <h2>5. Décision scientifique finale</h2>
+
+              {actionError && (
+                <div className="m3-error" role="alert">
+                  {actionError}
+                </div>
+              )}
+
+              {decided && (
+                <div
+                  className={`m3-pd-notice ${
+                    currentDecision?.color || 'neutral'
+                  }`}
+                >
+                  <h3>
+                    Décision : {detail.decision_label}
+                  </h3>
+
+                  <p>
+                    Décision rendue le{' '}
+                    {formatDate(detail.decided_at)}
+                  </p>
+
+                  <p>
+                    La décision est définitive et le
+                    rapport anonyme est accessible
+                    à l'auteur.
+                  </p>
+                </div>
+              )}
+
+              {!decided && !canDecide && (
+                <div className="m3-pd-notice warning">
+                  <strong>🔒 Décision indisponible</strong>
+
+                  <p>
+                    Toutes les évaluations requises
+                    doivent être terminées avant
+                    de rendre une décision.
+                  </p>
+
+                  <p>
+                    Progression : {detail.completed_reviews}
+                    {' / '}
+                    {detail.required_reviews}
+                  </p>
+                </div>
+              )}
+
+              {!decided && (
+                <div className="m3-pd-decision-options">
+                  {DECISIONS.map(item => (
+                    <button
+                      type="button"
+                      key={item.value}
+                      disabled={!canDecide || busy}
+                      aria-pressed={
+                        selectedDecision === item.value
+                      }
+                      className={`m3-pd-decision-option ${
+                        item.color
+                      } ${
+                        selectedDecision === item.value
+                          ? 'selected'
+                          : ''
+                      }`}
+                      onClick={() => {
+                        setSelectedDecision(item.value)
+                        setConfirmed(false)
+                        setActionError('')
+                      }}
+                    >
+                      <strong>{item.label}</strong>
+                      <small>{item.description}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {canDecide && selectedDecision && (
+                <>
+                  <div className="m3-pd-notice warning">
+                    Cette action est définitive.
+                    L'auteur recevra une notification
+                    et pourra consulter son rapport
+                    d'évaluation anonyme.
+                  </div>
+
+                  <label className="m3-pd-confirm">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      disabled={busy}
+                      onChange={event =>
+                        setConfirmed(event.target.checked)
+                      }
+                    />
+
+                    Je confirme la décision scientifique
+                    définitive de cette communication.
+                  </label>
+
+                  <button
+                    type="button"
+                    className="m3-btn m3-btn-primary"
+                    disabled={!confirmed || busy}
+                    onClick={handleDecision}
+                  >
+                    {busy
+                      ? 'Enregistrement...'
+                      : 'Valider la décision définitive →'}
+                  </button>
+                </>
+              )}
+            </section>
+
+            <div className="m3-pd-bottom-actions">
+              <button
+                type="button"
+                className="m3-btn m3-btn-outline"
+                disabled={busy}
+                onClick={onBack}
+              >
+                ← Retour aux communications
+              </button>
+
+              <button
+                type="button"
+                className="m3-btn m3-btn-outline"
+                disabled={busy}
+                onClick={refresh}
+              >
+                ↻ Actualiser le dossier
+              </button>
+            </div>
+          </>
+        )}
+      </main>
+
+      <footer className="m3-president-footer">
+        UniScience · Dossier scientifique confidentiel
+      </footer>
+    </div>
+  )
+}

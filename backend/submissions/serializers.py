@@ -7,7 +7,7 @@ from .services import decide_submission
 from events.models import Event, Theme
 from .pdf_security import sanitize_anonymous_pdf
 from .services import create_submission
-
+from accounts.models import Institution
 from .models import (
     Submission,
     SubmissionAuthor,
@@ -795,5 +795,21 @@ class PublicCallForPapersSerializer(
             "review_type": "DOUBLE_BLIND"
         }
 
+class SubmissionInstitutionSerializer(serializers.ModelSerializer):
 
+    institution_type = serializers.CharField(
+        source="type",
+        read_only=True
+    )
 
+    class Meta:
+        model = Institution
+
+        fields = [
+            "id",
+            "name",
+            "institution_type",
+            "country",
+        ]
+
+        read_only_fields = fields

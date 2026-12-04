@@ -7,6 +7,7 @@ from .views import (
     CommitteeSubmissionViewSet,
     ReviewerAssignmentViewSet
 )
+from .views import SubmissionInstitutionViewSet
 
 router = DefaultRouter()
 
@@ -32,6 +33,12 @@ router.register(
     r"call-for-papers",
     PublicCallForPapersViewSet,
     basename="call-for-papers"
+)
+
+router.register(
+    r"submission-institutions",
+    SubmissionInstitutionViewSet,
+    basename="submission-institution"
 )
 
 urlpatterns = [

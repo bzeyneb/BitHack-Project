@@ -1,0 +1,392 @@
+
+.m3-wizard {
+  padding: 32px 0 64px;
+  min-height: 100vh;
+}
+
+.m3-wizard .m3-container {
+  max-width: 900px;
+}
+
+.m3-wizard-back {
+  border: 0;
+  background: transparent;
+  color: var(--m3-primary, #2563eb);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 28px;
+}
+
+.m3-wizard-heading {
+  margin-bottom: 26px;
+}
+
+.m3-wizard-eyebrow {
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.m3-wizard-heading h1 {
+  font-size: clamp(26px, 4vw, 36px);
+  letter-spacing: -1px;
+  margin: 8px 0;
+}
+
+.m3-wizard-event {
+  background: linear-gradient(120deg, #0f172a, #1e40af);
+  color: white;
+  border-radius: 18px;
+  padding: 25px;
+  margin-bottom: 24px;
+}
+
+.m3-wizard-event > span:first-child {
+  color: #bfdbfe;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.m3-wizard-event h3 {
+  font-size: 21px;
+  margin: 8px 0;
+}
+
+.m3-wizard-event p {
+  color: #dbeafe;
+}
+
+.m3-wizard-security {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 5px 12px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+}
+
+.m3-wizard-card {
+  padding: 30px;
+}
+
+.m3-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.m3-wizard-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.m3-wizard-step > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  font-weight: 700;
+}
+
+.m3-wizard-step.is-active {
+  color: #2563eb;
+}
+
+.m3-wizard-step.is-active > span {
+  background: #2563eb;
+  color: white;
+  box-shadow: 0 0 0 5px #dbeafe;
+}
+
+.m3-wizard-step.is-completed > span {
+  background: #059669;
+  color: white;
+}
+
+.m3-wizard-progress {
+  height: 6px;
+  border-radius: 20px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.m3-wizard-progress > div {
+  height: 100%;
+  background: #2563eb;
+  border-radius: 20px;
+  transition: width 250ms ease;
+}
+
+.m3-wizard-step-caption {
+  color: #64748b;
+  font-size: 12px;
+  text-align: right;
+  margin: 8px 0 25px;
+}
+
+.m3-wizard-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.m3-wizard-section h2 {
+  font-size: 23px;
+  letter-spacing: -0.4px;
+}
+
+.m3-wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.m3-wizard-field .m3-input {
+  width: 100%;
+  font-weight: 400;
+}
+
+.m3-wizard-field textarea {
+  resize: vertical;
+  min-height: 140px;
+}
+
+.m3-wizard-field small {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.m3-wizard-author {
+  padding: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  background: #f8fafc;
+}
+
+.m3-wizard-author-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.m3-wizard-author-header h3 {
+  font-size: 16px;
+}
+
+.m3-wizard-remove {
+  border: 0;
+  color: #dc2626;
+  background: #fee2e2;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.m3-wizard-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 18px;
+  border: 2px dashed #cbd5e1;
+  border-radius: 14px;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.m3-wizard-upload:hover {
+  border-color: #2563eb;
+}
+
+.m3-wizard-file-icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.m3-wizard-upload small {
+  color: #64748b;
+}
+
+.m3-wizard-upload input {
+  max-width: 100%;
+  font-size: 13px;
+}
+
+.m3-wizard-file-selected {
+  color: #047857;
+  background: #d1fae5;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.m3-wizard-notice {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 16px;
+  color: #92400e;
+}
+
+.m3-wizard-notice p {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.m3-wizard-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.m3-wizard-summary h3 {
+  font-size: 16px;
+  color: #1d4ed8;
+}
+
+.m3-wizard-summary small {
+  color: #64748b;
+}
+
+.m3-wizard-summary p {
+  white-space: pre-wrap;
+}
+
+.m3-wizard-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.m3-wizard-checkbox input {
+  width: 17px;
+  height: 17px;
+  accent-color: #2563eb;
+  flex-shrink: 0;
+}
+
+.m3-wizard-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #e2e8f0;
+  margin-top: 30px;
+  padding-top: 24px;
+}
+
+.m3-wizard button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.m3-wizard-success {
+  max-width: 700px;
+  margin: 50px auto;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20px;
+}
+
+.m3-wizard-success-icon {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #d1fae5;
+  color: #059669;
+  font-size: 40px;
+}
+
+.m3-wizard-reference {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 18px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.m3-wizard-reference span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.m3-wizard-reference strong {
+  color: #1d4ed8;
+  font-family: monospace;
+}
+
+@media (max-width: 600px) {
+  .m3-wizard {
+    padding-top: 20px;
+  }
+
+  .m3-wizard-card,
+  .m3-wizard-success {
+    padding: 18px;
+  }
+
+  .m3-wizard-step {
+    font-size: 10px;
+  }
+
+  .m3-wizard-step > span {
+    width: 30px;
+    height: 30px;
+  }
+
+  .m3-wizard-actions {
+    flex-wrap: wrap;
+  }
+
+  .m3-wizard-actions button {
+    flex: 1;
+  }
+
+  .m3-wizard-event {
+    padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3-wizard-progress > div {
+    transition: none;
+  }
+}

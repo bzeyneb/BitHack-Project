@@ -62,6 +62,9 @@ from .permissions import (
     CanSubmitArticle,
     IsSubmissionOwner,
 )
+from accounts.models import Institution
+from rest_framework.permissions import IsAuthenticated
+from .serializers import SubmissionInstitutionSerializer
 
 from rest_framework.permissions import AllowAny
 
@@ -1160,6 +1163,50 @@ class PublicCallForPapersViewSet(
         )
 
         response["Cache-Control"] = "no-store"
+
+        return response
+
+class SubmissionInstitutionViewSet(
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet
+):
+
+    serializer_class = SubmissionInstitutionSerializer
+
+    permission_classes = [
+        IsAuthenticated
+    ]
+
+    http_method_names = [
+        "get",
+        "head",
+        "options"
+    ]
+
+    pagination_class = None
+
+    def get_queryset(self):
+
+        return Institution.objects.all().order_by(
+            "name",
+            "id"
+        )
+
+    def finalize_response(
+        self,
+        request,
+        response,
+        *args,
+        **kwargs
+    ):
+        response = super().finalize_response(
+            request,
+            response,
+            *args,
+            **kwargs
+        )
+
+        response["Cache-Control"] = "private, no-store"
 
         return response
 
