@@ -10,6 +10,8 @@ function Inscription() {
   const [categorieId, setCategorieId] = useState('')
   const [nom, setNom] = useState('')
   const [email, setEmail] = useState('')
+  const [mode, setMode] = useState('ONSITE')
+  const [consentement, setConsentement] = useState(false)
   const [envoye, setEnvoye] = useState(false)
   const [erreur, setErreur] = useState(null)
   const [reference, setReference] = useState(null)
@@ -45,6 +47,8 @@ function Inscription() {
           full_name: nom,
           email: email,
           category_id: Number(categorieId),
+          mode: mode,
+          consent: consentement,
         }),
       })
       const data = await r.json()
@@ -118,6 +122,9 @@ function Inscription() {
         <h2>Inscription enregistrée</h2>
         <p>
           {nom}, catégorie {categorie.label} : {categorie.price} DA
+        </p>
+        <p style={{ margin: 0, color: '#6b7280' }}>
+          Participation {mode === 'ONLINE' ? 'en ligne' : 'en présentiel'}
         </p>
         <p>
           <span
@@ -220,7 +227,28 @@ function Inscription() {
         ))}
       </select>
 
-      <p className="tarif">Tarif : <strong>{categorie.price} DA</strong></p>
+      <label htmlFor="mode">Mode de participation</label>
+      <select id="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+        <option value="ONSITE">En présentiel</option>
+        <option value="ONLINE">En ligne</option>
+      </select>
+
+      <p className="tarif">Tarif : <strong>{categorie?.price} DA</strong></p>
+
+      <label className="consentement" htmlFor="consentement">
+        <input
+          id="consentement"
+          type="checkbox"
+          required
+          checked={consentement}
+          onChange={(e) => setConsentement(e.target.checked)}
+        />
+        <span>
+          J'accepte que mes données personnelles soient traitées pour la gestion de mon
+          inscription à cet événement (loi 18-07).
+        </span>
+      </label>
+
       {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 
       <button type="submit">S'inscrire</button>
