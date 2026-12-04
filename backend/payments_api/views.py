@@ -7,6 +7,7 @@ from functools import wraps
 import qrcode
 from django.contrib.auth import authenticate, get_user_model
 from django.core import signing
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError
@@ -24,6 +25,45 @@ from registrations.models import RegistrationCategory, Registration, Payment
 from .models import EventATS
 
 
+# ---------------------------------------------------------------
+# Limitation du nombre de requetes (contre les abus et le brute-force)
+# ---------------------------------------------------------------
+def _ip_client(request):
+    # Derriere le proxy de l'hebergeur, la derniere adresse de
+    # X-Forwarded-For est celle ajoutee par le proxy (non falsifiable).
+    transmis = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if transmis:
+        return transmis.split(",")[-1].strip()
+    return request.META.get("REMOTE_ADDR", "inconnue")
+
+
+def _compter(cle, fenetre):
+    """Incremente un compteur qui expire apres `fenetre` secondes."""
+    cache.add(cle, 0, fenetre)
+    try:
+        return cache.incr(cle)
+    except ValueError:
+        cache.set(cle, 1, fenetre)
+        return 1
+
+
+def limiter(nom, maximum, fenetre):
+    """Refuse (429) au-dela de `maximum` appels par adresse IP et par `fenetre` secondes."""
+
+    def decorateur(view):
+        @wraps(view)
+        def wrapper(request, *args, **kwargs):
+            if _compter(f"limite:{nom}:{_ip_client(request)}", fenetre) > maximum:
+                return JsonResponse(
+                    {"error": "Trop de requetes, reessayez plus tard"}, status=429
+                )
+            return view(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorateur
+
+
 def categories(request, event_id):
     items = RegistrationCategory.objects.filter(
         event_id=event_id, is_active=True)
@@ -37,6 +77,7 @@ def categories(request, event_id):
 
 @csrf_exempt  # sans risque : route publique, sans cookie de session
 @require_POST
+@limiter("inscription", 120, 600)
 def register(request, event_id):
     try:
         body = json.loads(request.body)
@@ -85,6 +126,7 @@ def register(request, event_id):
 
 @csrf_exempt  # sans risque : route publique, sans cookie de session
 @require_POST
+@limiter("paiement", 120, 600)
 def pay(request, reference):
     try:
         body = json.loads(request.body or b"{}")
@@ -289,6 +331,8 @@ def badge(request, reference):
 # ---------------------------------------------------------------
 JETON_ATS_SEL = "ats-token"
 JETON_ATS_DUREE = 8 * 3600  # 8 heures
+ECHECS_ATS_MAX = 10  # tentatives de connexion ratees autorisees
+ECHECS_ATS_FENETRE = 900  # par periode de 15 minutes
 
 
 def ats_required(view):
@@ -320,11 +364,21 @@ def ats_login(request):
         body = json.loads(request.body)
     except ValueError:
         return JsonResponse({"error": "Requete invalide"}, status=400)
-    user = authenticate(
-        request, username=body.get("username"), password=body.get("password")
-    )
+
+    identifiant = str(body.get("username", ""))[:150]
+    cle_echecs = f"echecs-ats:{identifiant.lower()}"
+    if cache.get(cle_echecs, 0) >= ECHECS_ATS_MAX:
+        return JsonResponse(
+            {"error": "Trop de tentatives, reessayez dans 15 minutes"}, status=429
+        )
+
+    user = authenticate(request, username=identifiant,
+                        password=body.get("password"))
     if user is None or not user.groups.filter(name="ATS").exists():
+        _compter(cle_echecs, ECHECS_ATS_FENETRE)
         return JsonResponse({"error": "Identifiants invalides"}, status=401)
+
+    cache.delete(cle_echecs)
     jeton = signing.dumps({"uid": user.pk}, salt=JETON_ATS_SEL)
     return JsonResponse({"token": jeton, "username": user.username})
 
@@ -442,7 +496,7 @@ def ats_export_csv(request, event_id):
     reponse["Content-Disposition"] = (
         f'attachment; filename="inscrits-evenement-{event_id}.csv"'
     )
-    reponse.write("\ufeff")  # pour que les accents s'affichent bien dans Excel
+    reponse.write("﻿")  # pour que les accents s'affichent bien dans Excel
     ecrivain = csv.writer(reponse, delimiter=";")
     ecrivain.writerow(["Reference", "Nom", "Email",
                       "Categorie", "Paiement", "Present"])
