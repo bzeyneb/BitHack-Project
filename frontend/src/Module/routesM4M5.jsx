@@ -7,6 +7,7 @@ import Pointage from "./M5/Pointage";
 import Verification from "./M5/Verification";
 import VerificationInscription from "./M5/VerificationInscription";
 import VerificationAttestation from "./M5/VerificationAttestation";
+import ListeAttente from "./M4/ListeAttente";
 
 export const routesM4M5 = [
   <Route key="inscription" path="/inscription" element={<Inscription />} />,
@@ -18,4 +19,5 @@ export const routesM4M5 = [
   <Route key="verifier" path="/verifier/:code" element={<Verification />} />,
   <Route key="verifier-inscription" path="/verifier-inscription/:reference" element={<VerificationInscription />} />,
   <Route key="verifier-attestation" path="/verifier-attestation/:code" element={<VerificationAttestation />} />,
+  <Route key="liste-attente" path="/liste-attente" element={<ListeAttente />} />,
 ];

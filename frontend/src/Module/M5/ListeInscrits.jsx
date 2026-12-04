@@ -10,7 +10,9 @@ function ListeInscrits({ token, onExpire }) {
   const [donnees, setDonnees] = useState(null)
   const [erreur, setErreur] = useState(null)
   const expireRef = useRef(onExpire)
-  expireRef.current = onExpire
+  useEffect(() => {
+    expireRef.current = onExpire
+  }, [onExpire])
 
   const appeler = useCallback(
     async (chemin) => {
@@ -55,6 +57,8 @@ function ListeInscrits({ token, onExpire }) {
   }, [evenementId, appeler])
 
   useEffect(() => {
+    // chargement des données au montage : le setState est voulu ici
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     charger()
   }, [charger])
 

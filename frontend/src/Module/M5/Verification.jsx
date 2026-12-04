@@ -56,6 +56,7 @@ export default function Verification({ code }) {
 
   useEffect(() => {
     const trouve = code || (window.location.pathname.match(UUID) || [])[0];
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!trouve) { setEtat("invalide"); return; }
     fetch(`${API}/api/payments/certificates/${trouve}/verify/`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))

@@ -38,7 +38,38 @@ const DOCUMENTS = [
     fichier: 'livre-des-resumes.pdf',
     besoinCommunications: true,
   },
+  {
+    cle: 'hebergements',
+    titre: 'Hébergements réservés',
+    detail: 'Réservations en résidence universitaire, par résidence.',
+    format: 'CSV',
+    chemin: 'lodging.csv',
+    fichier: 'hebergements.csv',
+  },
+  {
+    cle: 'rapport-final',
+    titre: 'Rapport final',
+    detail: 'Bilans participatif, financier (budget et recettes) et scientifique.',
+    format: 'PDF',
+    chemin: 'rapport-final.pdf',
+    fichier: 'rapport-final.pdf',
+  },
+  {
+    cle: 'archive',
+    titre: "Archive de l'événement",
+    detail: 'Tous les documents officiels et une fiche de métadonnées avec empreintes.',
+    format: 'ZIP',
+    chemin: 'archive.zip',
+    fichier: 'archive-evenement.zip',
+  },
 ]
+
+const STATUTS_ATTENTE = {
+  WAITING: 'En attente',
+  NOTIFIED: 'Place proposée',
+  EXPIRED: 'Délai dépassé',
+  CONVERTED: 'Inscrit',
+}
 
 async function lire(chemin) {
   const r = await fetch(`${API}/payments/org/events/${EVENT_ID}/${chemin}`, {
@@ -67,6 +98,7 @@ const GROUPES = [
 function Editions() {
   const [resume, setResume] = useState(null)
   const [attestations, setAttestations] = useState(null)
+  const [places, setPlaces] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [encours, setEncours] = useState(null)
 
@@ -80,6 +112,10 @@ function Editions() {
       .then((r) => r.json())
       .then((d) => actif && setAttestations(d.attestations))
       .catch(() => actif && setAttestations([]))
+    lire('waitlist/')
+      .then((r) => r.json())
+      .then((d) => actif && setPlaces(d))
+      .catch(() => actif && setPlaces(null))
     return () => {
       actif = false
     }
@@ -165,6 +201,49 @@ function Editions() {
           )
         })}
       </section>
+
+      {places && places.capacity !== null && (
+        <section className="editions-places" aria-label="Places en présentiel">
+          <h2 className="editions-section-titre">Places en présentiel</h2>
+          <div className="editions-chiffres">
+            {[
+              ['Capacité', places.capacity],
+              ['Occupées', places.occupied],
+              ['Réservées', places.reserved],
+              ['Libres', places.free],
+              ['En attente', places.waiting],
+              ['Annulations', places.cancellations],
+            ].map(([libelle, valeur]) => (
+              <div className="editions-chiffre" key={libelle}>
+                <strong>{valeur}</strong>
+                <span>{libelle}</span>
+              </div>
+            ))}
+          </div>
+          {Number(places.refunds_due) > 0 && (
+            <p className="editions-note">
+              Remboursements à effectuer : {places.refunds_due} DA.
+            </p>
+          )}
+          {places.entries.length > 0 && (
+            <ul className="editions-personnes">
+              {places.entries.map((e, i) => (
+                <li className="editions-personne" key={`${e.name}-${i}`}>
+                  <div>
+                    <strong>
+                      {i + 1}. {e.name}
+                    </strong>
+                    <span>{e.category}</span>
+                  </div>
+                  <span className={`editions-statut ${e.status.toLowerCase()}`}>
+                    {STATUTS_ATTENTE[e.status] || e.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section className="editions-attestations" aria-label="Attestations">
         <h2 className="editions-section-titre">Attestations</h2>

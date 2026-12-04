@@ -62,6 +62,10 @@ function Inscription() {
       })
       const data = await r.json()
       if (!r.ok) {
+        if (data.waitlist) {
+          window.location.href = `/liste-attente?event=${EVENT_ID}&complet=1`
+          return
+        }
         setErreur(data.error || "Erreur d'inscription")
         return
       }

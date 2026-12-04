@@ -283,3 +283,49 @@
     width: 100%;
   }
 }
+
+
+.editions-format.zip {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.editions-places {
+  margin-top: 32px;
+}
+
+.editions-places .editions-note {
+  margin: 12px 0 0;
+  color: #92400e;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.editions-places .editions-personnes {
+  margin-top: 12px;
+}
+
+.editions-places .editions-statut {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #e5e7eb;
+  color: #374151;
+  white-space: nowrap;
+}
+
+.editions-places .editions-statut.notified {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.editions-places .editions-statut.converted {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.editions-places .editions-statut.expired {
+  background: #fee2e2;
+  color: #991b1b;
+}

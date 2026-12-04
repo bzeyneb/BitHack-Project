@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import './Inscription.css'
+import GererInscription from './GererInscription'
 import LienEnLigne from './LienEnLigne'
+import PaiementCarte from './PaiementCarte'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
@@ -12,6 +14,8 @@ const STATUTS = {
   FAILED: ['echec', 'Paiement échoué'],
 }
 
+const formaterPrix = (prix) => (Number(prix) === 0 ? 'Gratuit' : `${prix} DA`)
+
 function MonInscription() {
   const { reference } = useParams()
   const navigate = useNavigate()
@@ -19,25 +23,23 @@ function MonInscription() {
   const [data, setData] = useState(null)
   const [erreur, setErreur] = useState(null)
 
-  useEffect(() => {
-    setData(null)
-    setErreur(null)
+  const charger = useCallback(() => {
     if (!reference) return
     fetch(`${API}/api/payments/registrations/${reference}/status/`)
       .then(async (r) => ({ ok: r.ok, code: r.status, d: await r.json().catch(() => ({})) }))
       .then(({ ok, code, d }) => {
         if (!ok) {
-          setErreur(
-            code === 429
-              ? 'Trop de requêtes, réessayez plus tard'
-              : 'Inscription introuvable'
-          )
+          setErreur(code === 429 ? 'Trop de requêtes, réessayez plus tard' : 'Inscription introuvable')
           return
         }
         setData(d)
       })
       .catch(() => setErreur('Serveur injoignable'))
   }, [reference])
+
+  useEffect(() => {
+    charger()
+  }, [charger])
 
   const chercher = (e) => {
     e.preventDefault()
@@ -69,21 +71,38 @@ function MonInscription() {
     )
   }
 
-  const [classeStatut, libelleStatut] = STATUTS[data.payment_status] || ['attente', data.payment_status]
-  const finEvenement = new Date(data.event_end).toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
+  const [classeStatut, libelleStatut] = data.cancelled
+    ? ['echec', 'Inscription annulée']
+    : STATUTS[data.payment_status] || ['attente', data.payment_status]
+  const finEvenement = data.event_end
+    ? new Date(data.event_end).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : null
   const base = `${API}/api/payments/registrations/${data.reference}`
 
   return (
     <div className="inscription">
       <h2>Mon inscription</h2>
-      <p>{data.full_name}, catégorie {data.category} : {data.amount} DA</p>
-      <p style={{ margin: 0, color: '#6b7280' }}>{data.event}</p>
+      <p>{data.full_name}, catégorie {data.category} : {formaterPrix(data.amount)}</p>
+      <p style={{ margin: 0, color: '#6b7280' }}>
+        {data.event} · {data.mode === 'ONLINE' ? 'en ligne' : 'en présentiel'}
+      </p>
       <span className={`statut ${classeStatut}`}>{libelleStatut}</span>
       <p className="reference">Référence : {data.reference}</p>
+
+      {data.cancelled && (
+        <p style={{ color: '#6b7280', fontSize: 14 }}>
+          Cette inscription a été annulée. Vous pouvez vous inscrire de nouveau si des
+          places sont disponibles.
+        </p>
+      )}
+
+      {!data.cancelled && data.payment_status !== 'PAID' && (
+        <PaiementCarte reference={data.reference} montant={data.amount} onPaid={charger} />
+      )}
 
       {data.receipt_available && (
         <a className="lien-recu" href={`${base}/receipt/`} target="_blank" rel="noreferrer">
@@ -102,7 +121,7 @@ function MonInscription() {
         </a>
       )}
 
-      {data.badge_available && data.personal_token && (
+      {data.payment_status === 'PAID' && data.personal_token && (
         <LienEnLigne jeton={data.personal_token} />
       )}
 
@@ -110,7 +129,7 @@ function MonInscription() {
         (data.certificate_available ? (
           <a
             className="lien-recu"
-            style={{ background: '#b45309' }}
+            style={{ background: '#b8860b' }}
             href={`${base}/certificate/`}
             target="_blank"
             rel="noreferrer"
@@ -129,15 +148,23 @@ function MonInscription() {
             </a>
             <p style={{ fontSize: 13, color: '#6b7280', margin: '4px 0 0' }}>
               {data.present
-                ? `Disponible à partir du ${finEvenement}.`
+                ? finEvenement
+                  ? `Disponible à partir du ${finEvenement}.`
+                  : "Disponible après l'événement."
                 : "Disponible après l'événement, pour les participants présents."}
             </p>
           </>
         ))}
 
+      {!data.cancelled && <GererInscription data={data} onChange={charger} />}
+
       <button
         type="button"
-        onClick={() => navigate('/mon-inscription')}
+        onClick={() => {
+          setData(null)
+          setErreur(null)
+          navigate('/mon-inscription')
+        }}
         style={{ marginTop: 16, background: '#6b7280' }}
       >
         Chercher une autre inscription
