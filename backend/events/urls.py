@@ -1,0 +1,76 @@
+from .public_views import PublicEventViewSet
+
+from django.urls import path
+from rest_framework.routers import DefaultRouter
+from .committee_views import CommitteeMemberViewSet
+from .invitation_views import CommitteeInvitationViewSet
+from .external_invitation_views import ExternalInvitationViewSet
+from .views import (
+    M1EventViewSet,
+    N2ValidationViewSet,
+    N3ValidationViewSet
+)
+from .activation_views import (
+    invitation_details,
+    activate_external_account
+)
+from .auth_views import (
+    m1_csrf,
+    m1_login,
+    m1_me,
+    m1_logout
+)
+
+router = DefaultRouter()
+router.register(r"public/events", PublicEventViewSet, basename="m2-public-events")
+
+router.register(
+    r"events",
+    M1EventViewSet,
+    basename="m1-events"
+)
+
+router.register(
+    r"n2/events",
+    N2ValidationViewSet,
+    basename="m1-n2-events"
+)
+
+router.register(
+    r"n3/events",
+    N3ValidationViewSet,
+    basename="m1-n3-events"
+)
+router.register(
+    r"events/(?P<event_id>\d+)/committee",
+    CommitteeMemberViewSet,
+    basename="m1-committee"
+)
+router.register(
+    r"invitations",
+    CommitteeInvitationViewSet,
+    basename="m1-invitations"
+)
+
+router.register(
+    r"events/(?P<event_id>\d+)/external-invitations",
+    ExternalInvitationViewSet,
+    basename="m1-external-invitations"
+)
+urlpatterns = [
+    path("auth/csrf/", m1_csrf),
+    path("auth/login/", m1_login),
+    path("auth/me/", m1_me),
+    path("auth/logout/", m1_logout),
+    path(
+    "activation/<uuid:token>/",
+    invitation_details,
+    name="external-invitation-details"
+),
+
+path(
+    "activation/",
+    activate_external_account,
+    name="external-account-activation"
+),
+] + router.urls

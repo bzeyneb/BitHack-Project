@@ -1,9 +1,26 @@
+
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('api/payments/', include('payments_api.urls')),
-    path('api/', include('api.urls')),
+    path("admin/", admin.site.urls),
+
+    # API principale
+    path("api/", include("api.urls")),
+
+    # M1 / M2 : Gestion et portail des événements
+    path("api/m1/", include("events.urls")),
+
+    # M3 : Communications scientifiques
     path("api/", include("submissions.urls")),
+
+    # M4 / M5 : Inscriptions, paiements et documents
+    path("api/payments/", include("payments_api.urls")),
 ]
+
+# Authentification DRF pour les tests locaux
+if settings.DEBUG:
+    urlpatterns += [
+        path("api-auth/", include("rest_framework.urls")),
+    ]

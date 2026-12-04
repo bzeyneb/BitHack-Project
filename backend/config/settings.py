@@ -179,3 +179,12 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Configuration des invitations scientifiques
+
+FRONTEND_URL = "http://localhost:5173"
+
+EMAIL_BACKEND = (
+    "django.core.mail.backends.console.EmailBackend"
+)
+
+DEFAULT_FROM_EMAIL = "ScienceHub <noreply@sciencehub.example>"

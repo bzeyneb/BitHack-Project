@@ -4,7 +4,11 @@ from django.conf import settings
 from django.db.models import Q, F
 from django.core.validators import MinValueValidator
 from accounts.models import Institution
+import uuid
 
+from datetime import timedelta
+from django.conf import settings
+from django.utils import timezone
 
 # ==========================================
 # MODEL 3 : EVENT
@@ -14,6 +18,8 @@ class Event(models.Model):
 
     class EventType(models.TextChoices):
         CONFERENCE = "CONFERENCE", "Conférence"
+        NATIONAL = "NATIONAL_CONFERENCE", "Conférence nationale"
+        INTERNATIONAL = "INTL_CONFERENCE", "Conférence internationale"
         COLLOQUIUM = "COLLOQUIUM", "Colloque"
         SEMINAR = "SEMINAR", "Séminaire"
         WORKSHOP = "WORKSHOP", "Atelier"
@@ -133,6 +139,8 @@ class Event(models.Model):
         default=list,
         blank=True
     )
+
+    submitted_at = models.DateTimeField(null=True, blank=True)
 
     published_at = models.DateTimeField(
         null=True,
@@ -382,3 +390,101 @@ class Theme(models.Model):
 
     def __str__(self):
         return self.name
+
+def invitation_expiration():
+    return timezone.now() + timedelta(days=7)
+
+
+class ExternalInvitation(models.Model):
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "En attente"
+        ACCEPTED = "ACCEPTED", "Acceptée"
+        DECLINED = "DECLINED", "Refusée"
+        EXPIRED = "EXPIRED", "Expirée"
+        CANCELLED = "CANCELLED", "Annulée"
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="external_invitations"
+    )
+
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="sent_external_invitations"
+    )
+
+    first_name = models.CharField(max_length=150)
+
+    last_name = models.CharField(max_length=150)
+
+    email = models.EmailField()
+
+    institution_name = models.CharField(max_length=255)
+
+    country = models.CharField(max_length=100)
+
+    expertise = models.TextField(blank=True)
+
+    role = models.CharField(
+        max_length=20,
+        choices=CommitteeMember.Role.choices,
+        default=CommitteeMember.Role.REVIEWER
+    )
+
+    token = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    expires_at = models.DateTimeField(
+        default=invitation_expiration
+    )
+
+    responded_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="external_invitations"
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Lower("email"),
+                "event",
+                condition=models.Q(status="PENDING"),
+                name="unique_pending_external_invitation"
+            )
+        ]
+
+    @property
+    def is_valid(self):
+        return (
+            self.status == self.Status.PENDING
+            and self.expires_at > timezone.now()
+        )
+
+    def __str__(self):
+        return f"{self.email} - {self.event.title}"

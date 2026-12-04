@@ -1,15 +1,38 @@
+
+import { useState } from 'react'
+
 import {
   BrowserRouter,
   Routes,
   Route,
   Link,
+  Navigate,
   useNavigate,
   useParams,
+  useLocation,
+  useSearchParams,
 } from 'react-router-dom'
 
-// Shared layout
+// Authentication commune
+import AuthProvider from './auth/AuthProvider'
+import ProtectedRoute from './auth/ProtectedRoute'
+import { useAuth } from './auth/AuthContext'
+
+// Layout commun
 import MainLayout from './components/layout/MainLayout'
 import Home from './pages/Home'
+
+// Module M1
+import Login from './modules/M1/Login'
+import ActivateAccount from './modules/M1/ActivateAccount'
+import Dashboard from './modules/M1/Dashboard'
+import N2Validation from './modules/M1/N2Validation'
+import N3Validation from './modules/M1/N3Validation'
+import ResearcherSpace from './modules/M1/ResearcherSpace'
+
+// Module M2
+import PublicEvents from './modules/M2/PublicEvents'
+import PublicEventDetails from './modules/M2/PublicEventDetails'
 
 // Module M3
 import CallForPapers from './modules/m3/pages/author/CallForPapers'
@@ -24,10 +47,251 @@ import Inscription from './Module/M4/Inscription'
 import Pointage from './Module/M5/Pointage'
 import Verification from './Module/M5/Verification'
 
-import { useState } from 'react'
+import './modules/M1/M1.css'
 
 
-// Author workspace
+// ==========================================
+// LOGIN COMMUN
+// ==========================================
+
+function LoginPage() {
+  const {
+    user,
+    loading,
+    error,
+    handleLogin,
+  } = useAuth()
+
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const from = location.state?.from
+
+  const destination =
+    from?.pathname && from.pathname !== '/login'
+      ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+      : '/'
+
+  if (loading) {
+    return (
+      <div className="m1-session-loading">
+        <div className="m1-loading-spinner" />
+        <h3>Vérification de votre session...</h3>
+      </div>
+    )
+  }
+
+  if (user) {
+    return <Navigate to={destination} replace />
+  }
+
+  function onLogin(data) {
+    handleLogin(data)
+    navigate(destination, { replace: true })
+  }
+
+  return (
+    <>
+      <div style={{ padding: '12px 24px' }}>
+        <Link to="/" className="m1-space-button">
+          Retour au portail public
+        </Link>
+      </div>
+
+      {error && <p role="alert">{error}</p>}
+
+      <Login onLogin={onLogin} />
+    </>
+  )
+}
+
+
+// ==========================================
+// ACTIVATION EXTERNE
+// ==========================================
+
+function ActivationPage() {
+  const { token } = useParams()
+
+  return <ActivateAccount token={token} />
+}
+
+
+// ==========================================
+// COMPATIBILITÉ ANCIENS LIENS M1 / M2
+// ==========================================
+
+function HomePage() {
+  const [params] = useSearchParams()
+
+  const invitationToken = params.get('invitation')
+  const publicEventSlug = params.get('publicEvent')
+
+  if (invitationToken) {
+    return (
+      <Navigate
+        to={`/activation/${encodeURIComponent(invitationToken)}`}
+        replace
+      />
+    )
+  }
+
+  if (publicEventSlug) {
+    return (
+      <Navigate
+        to={`/manifestations/${encodeURIComponent(publicEventSlug)}`}
+        replace
+      />
+    )
+  }
+
+  if (
+    params.has('publicEvents') ||
+    params.has('publicEvent')
+  ) {
+    return <Navigate to="/manifestations" replace />
+  }
+
+  return <Home />
+}
+
+
+// ==========================================
+// MODULE M1 — ESPACES PRIVÉS
+// ==========================================
+
+function M1Workspace({ space }) {
+  const {
+    user,
+    handleLogout,
+    loggingOut,
+    error,
+    hasRole,
+  } = useAuth()
+
+  const navigate = useNavigate()
+
+  async function onLogout() {
+    try {
+      await handleLogout()
+      navigate('/login', { replace: true })
+    } catch {
+      // L'erreur est affichée via AuthProvider.
+    }
+  }
+
+  return (
+    <>
+      <div className="m1-session-bar">
+
+        <div className="m1-session-user">
+          <div>
+            <strong>{user.full_name}</strong>
+            <small>{user.institution}</small>
+          </div>
+        </div>
+
+        <nav className="m1-space-switcher">
+
+          <Link to="/" className="m1-space-button">
+            Portail public
+          </Link>
+
+          {hasRole('A2', 'N4') && (
+            <Link
+              to="/organisateur"
+              className="m1-space-button"
+            >
+              Organisateur
+            </Link>
+          )}
+
+          {hasRole('N2') && (
+            <Link
+              to="/validation-n2"
+              className="m1-space-button"
+            >
+              Faculté
+            </Link>
+          )}
+
+          {hasRole('N3') && (
+            <Link
+              to="/validation-n3"
+              className="m1-space-button"
+            >
+              Rectorat
+            </Link>
+          )}
+
+          {user.has_committee_access && (
+            <Link
+              to="/chercheur"
+              className="m1-space-button"
+            >
+              Espace chercheur
+            </Link>
+          )}
+
+          <Link
+            to="/auteur"
+            className="m1-space-button"
+          >
+            Mes communications
+          </Link>
+
+        </nav>
+
+        <button
+          type="button"
+          className="m1-logout"
+          onClick={onLogout}
+          disabled={loggingOut}
+        >
+          {loggingOut
+            ? 'Déconnexion...'
+            : 'Déconnexion'}
+        </button>
+
+      </div>
+
+      {error && (
+        <p role="alert" className="researcher-error">
+          {error}
+        </p>
+      )}
+
+      {space === 'organizer' && (
+        <Dashboard user={user} />
+      )}
+
+      {space === 'n2' && <N2Validation />}
+
+      {space === 'n3' && <N3Validation />}
+
+      {space === 'researcher' && (
+        <ResearcherSpace user={user} />
+      )}
+    </>
+  )
+}
+
+
+// ==========================================
+// MODULE M2 — DÉTAIL PUBLIC
+// ==========================================
+
+function PublicEventPage() {
+  const { slug } = useParams()
+
+  return <PublicEventDetails slug={slug} />
+}
+
+
+// ==========================================
+// MODULE M3 — ESPACE AUTEUR
+// ==========================================
+
 function AuthorPage() {
   const navigate = useNavigate()
 
@@ -39,14 +303,18 @@ function AuthorPage() {
 }
 
 
-// Certificate verification
+// ==========================================
+// MODULE M5 — VÉRIFICATION
+// ==========================================
+
 function VerificationPage() {
   const { code } = useParams()
   const navigate = useNavigate()
+
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
 
-  const handleSubmit = (event) => {
+  function handleSubmit(event) {
     event.preventDefault()
 
     const verificationCode = value.trim()
@@ -55,7 +323,9 @@ function VerificationPage() {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
     if (!uuidPattern.test(verificationCode)) {
-      setError('Veuillez saisir un code de vérification valide.')
+      setError(
+        'Veuillez saisir un code de vérification valide.'
+      )
       return
     }
 
@@ -69,6 +339,7 @@ function VerificationPage() {
 
   return (
     <section className="scientia-verification-card">
+
       <h2>Vérifier une attestation</h2>
 
       <p>
@@ -77,6 +348,7 @@ function VerificationPage() {
       </p>
 
       <form onSubmit={handleSubmit}>
+
         <label htmlFor="verification-code">
           Code de vérification
         </label>
@@ -95,7 +367,10 @@ function VerificationPage() {
         />
 
         {error && (
-          <p role="alert" className="scientia-form-error">
+          <p
+            role="alert"
+            className="scientia-form-error"
+          >
             {error}
           </p>
         )}
@@ -103,13 +378,17 @@ function VerificationPage() {
         <button type="submit">
           Vérifier l'attestation
         </button>
+
       </form>
     </section>
   )
 }
 
 
-// Unknown route
+// ==========================================
+// PAGE 404
+// ==========================================
+
 function NotFound() {
   return (
     <section className="scientia-verification-card">
@@ -131,65 +410,159 @@ function NotFound() {
 }
 
 
-// Application routes
+// ==========================================
+// ROUTES DE L'APPLICATION
+// ==========================================
+
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<MainLayout />}>
+      <AuthProvider>
 
-          {/* Public routes */}
-          <Route index element={<Home />} />
+        <Routes>
+
+          {/* Authentification */}
 
           <Route
-            path="communications"
-            element={<CallForPapers />}
+            path="/login"
+            element={<LoginPage />}
           />
 
           <Route
-            path="inscription"
-            element={<Inscription />}
+            path="/activation/:token"
+            element={<ActivationPage />}
+          />
+
+
+          {/* M1 — Layout original conservé */}
+
+          <Route
+            path="/organisateur"
+            element={
+              <ProtectedRoute allowedRoles={['A2', 'N4']}>
+                <M1Workspace space="organizer" />
+              </ProtectedRoute>
+            }
           />
 
           <Route
-            path="verification"
-            element={<VerificationPage />}
+            path="/validation-n2"
+            element={
+              <ProtectedRoute allowedRoles={['N2']}>
+                <M1Workspace space="n2" />
+              </ProtectedRoute>
+            }
           />
 
           <Route
-            path="verification/:code"
-            element={<VerificationPage />}
+            path="/validation-n3"
+            element={
+              <ProtectedRoute allowedRoles={['N3']}>
+                <M1Workspace space="n3" />
+              </ProtectedRoute>
+            }
           />
 
-          {/* Temporary development workspaces */}
-          {import.meta.env.DEV && (
-            <>
-              <Route
-                path="auteur"
-                element={<AuthorPage />}
-              />
+          <Route
+            path="/chercheur"
+            element={
+              <ProtectedRoute committeeRequired>
+                <M1Workspace space="researcher" />
+              </ProtectedRoute>
+            }
+          />
 
-              <Route
-                path="evaluateur"
-                element={<ReviewerDashboard />}
-              />
 
-              <Route
-                path="comite"
-                element={<PresidentDashboard />}
-              />
+          {/* Layout commun M2 / M3 / M4 / M5 */}
 
-              <Route
-                path="pointage"
-                element={<Pointage />}
-              />
-            </>
-          )}
+          <Route element={<MainLayout />}>
 
-          <Route path="*" element={<NotFound />} />
+            {/* Routes publiques */}
 
-        </Route>
-      </Routes>
+            <Route index element={<HomePage />} />
+
+            <Route
+              path="manifestations"
+              element={<PublicEvents />}
+            />
+
+            <Route
+              path="manifestations/:slug"
+              element={<PublicEventPage />}
+            />
+
+            <Route
+              path="communications"
+              element={<CallForPapers />}
+            />
+
+            <Route
+              path="inscription"
+              element={<Inscription />}
+            />
+
+            <Route
+              path="verification"
+              element={<VerificationPage />}
+            />
+
+            <Route
+              path="verification/:code"
+              element={<VerificationPage />}
+            />
+
+
+            {/* Routes protégées M3 */}
+
+            <Route
+              path="auteur"
+              element={
+                <ProtectedRoute>
+                  <AuthorPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="evaluateur"
+              element={
+                <ProtectedRoute committeeRequired>
+                  <ReviewerDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="comite"
+              element={
+                <ProtectedRoute committeeRequired>
+                  <PresidentDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+
+            {/* Route protégée M5 */}
+
+            <Route
+              path="pointage"
+              element={
+                <ProtectedRoute allowedRoles={['A3']}>
+                  <Pointage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="*"
+              element={<NotFound />}
+            />
+
+          </Route>
+
+        </Routes>
+
+      </AuthProvider>
     </BrowserRouter>
   )
 }
