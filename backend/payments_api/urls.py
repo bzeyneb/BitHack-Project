@@ -1,5 +1,5 @@
 from django.urls import path
-from . import attestations, editions, lodging, reports, views, waitlist
+from . import actes, attestations, editions, lodging, reports, views, waitlist
 
 urlpatterns = [
     path("events/<int:event_id>/categories/", views.categories),
@@ -43,4 +43,6 @@ urlpatterns = [
     path("org/events/<int:event_id>/lodging.csv", lodging.hebergements_csv),
     path("org/events/<int:event_id>/rapport-final.pdf", reports.rapport_final_pdf),
     path("org/events/<int:event_id>/archive.zip", reports.archive_zip),
+    path("org/events/<int:event_id>/actes.pdf", actes.livre_actes_pdf),
+    path("org/events/<int:event_id>/depots/", actes.depots),
 ]

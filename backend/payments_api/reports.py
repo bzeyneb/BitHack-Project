@@ -17,7 +17,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from registrations.models import Payment
 from submissions.models import Submission
 
-from . import editions
+from . import actes, editions
 from .editions import (
     _acces_edition,
     _communications_retenues,
@@ -205,6 +205,7 @@ def archive_zip(request, event_id):
         ("liste-des-participants.csv", editions.participants_csv),
         ("feuille-emargement.pdf", editions.emargement_pdf),
         ("livre-des-resumes.pdf", editions.livre_resumes_pdf),
+        ("livre-d-actes.pdf", actes.livre_actes_pdf),
     ):
         reponse = vue(request, event_id)
         if reponse.status_code == 200:

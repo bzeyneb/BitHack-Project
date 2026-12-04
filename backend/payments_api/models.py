@@ -205,3 +205,34 @@ class LodgingBooking(models.Model):
 
     def __str__(self):
         return f"{self.registration} - {self.lodging}"
+
+
+class ArchiveDeposit(models.Model):
+    """Depot simule des actes : archivage BIB puis indexation ASJP (D-05, API simulees)."""
+
+    class Target(models.TextChoices):
+        BIB = "BIB", "Archivage BIB"
+        ASJP = "ASJP", "Indexation ASJP"
+
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.CASCADE, related_name="archive_deposits"
+    )
+    target = models.CharField(max_length=4, choices=Target.choices)
+    reference = models.CharField(max_length=60)
+    doi = models.CharField(max_length=120, blank=True)
+    checksum = models.CharField(max_length=64)
+    items = models.PositiveIntegerField(default=0)
+    deposited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    deposited_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "target"], name="unique_depot_par_cible"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.get_target_display()} - {self.reference}"

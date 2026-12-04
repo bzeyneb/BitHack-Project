@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    ArchiveDeposit,
     Attestation,
     Cancellation,
     CategoryOnlinePrice,
@@ -79,3 +80,10 @@ class LodgingBookingInline(admin.TabularInline):
 class LodgingAdmin(admin.ModelAdmin):
     list_display = ("name", "event", "places")
     list_filter = ("event",)
+
+
+@admin.register(ArchiveDeposit)
+class ArchiveDepositAdmin(admin.ModelAdmin):
+    list_display = ("event", "target", "reference",
+                    "doi", "items", "deposited_at")
+    list_filter = ("event", "target")
