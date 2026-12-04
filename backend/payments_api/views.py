@@ -20,7 +20,13 @@ import qrcode
 from reportlab.lib.utils import ImageReader
 from django.contrib.auth import get_user_model
 from documents.models import Attendance, Document
+from django.db import transaction
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+from rest_framework import status
 
+from core.models import AuditLog
+from .permissions import IsATS
 
 def categories(request, event_id):
     items = RegistrationCategory.objects.filter(
@@ -282,36 +288,76 @@ def badge(request, reference):
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
 
 
-@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
-@require_POST
+@api_view(["POST"])
+@permission_classes([IsATS])
+@transaction.atomic
 def check_in(request, reference):
-    try:
-        reg = Registration.objects.get(reference=reference)
-    except (Registration.DoesNotExist, ValueError):
-        return JsonResponse({"error": "Inscription introuvable"}, status=404)
 
-    if reg.payment_status != Registration.PaymentStatus.PAID:
-        return JsonResponse({"error": "Paiement requis"}, status=403)
-
-    # Temporaire : le pointeur est le premier superutilisateur.
-    # Plus tard, ce sera l'utilisateur ATS connecte.
-    pointeur = get_user_model().objects.filter(is_superuser=True).first()
-    if pointeur is None:
-        return JsonResponse({"error": "Aucun utilisateur ATS"}, status=500)
-
-    attendance, created = Attendance.objects.get_or_create(
-        registration=reg, defaults={"checked_by": pointeur}
+    registration = (
+        Registration.objects
+        .select_for_update()
+        .filter(reference=reference)
+        .first()
     )
 
-    return JsonResponse(
-        {
-            "full_name": reg.full_name,
-            "category": reg.category.get_name_display(),
-            "already_checked_in": not created,
-            "checked_at": attendance.checked_at.isoformat(),
+    if registration is None:
+        return Response(
+            {"error": "Inscription introuvable."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    # Vérification du périmètre institutionnel
+    profile = getattr(request.user, "profile", None)
+
+    if (
+        profile is None
+        or profile.institution_id is None
+        or profile.institution_id
+        != registration.event.institution_id
+    ):
+        return Response(
+            {"error": "Manifestation hors de votre périmètre."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # Vérification du paiement
+    if registration.payment_status != Registration.PaymentStatus.PAID:
+        return Response(
+            {"error": "Le paiement doit être confirmé."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Pointage unique
+    attendance, created = Attendance.objects.get_or_create(
+        registration=registration,
+        defaults={
+            "checked_by": request.user
         }
     )
 
+    # Journalisation du premier pointage
+    if created:
+        AuditLog.objects.create(
+            actor=request.user,
+            event=registration.event,
+            action=AuditLog.Action.CHECK_IN,
+            target_type="Attendance",
+            target_id=str(attendance.pk),
+            details={
+                "registration_reference": str(registration.reference),
+                "checked_at": attendance.checked_at.isoformat()
+            }
+        )
+
+    return Response(
+        {
+            "full_name": registration.full_name,
+            "category": registration.category.get_name_display(),
+            "already_checked_in": not created,
+            "checked_at": attendance.checked_at.isoformat()
+        },
+        status=status.HTTP_200_OK
+    )
 
 def verify_certificate(request, code):
     try:
