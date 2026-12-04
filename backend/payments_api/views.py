@@ -1,26 +1,25 @@
+import io
 import json
 import os
+from functools import wraps
 
-from django.http import JsonResponse
+import qrcode
+from django.contrib.auth import authenticate, get_user_model
+from django.core import signing
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError
+from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from django.core.validators import validate_email
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
-
-from registrations.models import RegistrationCategory, Registration, Payment
-from django.utils import timezone
-
-import io
-
-from django.http import HttpResponse
-from reportlab.pdfgen import canvas
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-import qrcode
 from reportlab.lib.utils import ImageReader
-from django.contrib.auth import get_user_model
+from reportlab.pdfgen import canvas
+
 from documents.models import Attendance, Document
+from registrations.models import RegistrationCategory, Registration, Payment
 
 
 def categories(request, event_id):
@@ -283,8 +282,54 @@ def badge(request, reference):
     return HttpResponse(buffer.getvalue(), content_type="application/pdf")
 
 
-@csrf_exempt  # temporaire pour le developpement, a securiser plus tard
+# ---------------------------------------------------------------
+# Authentification du personnel ATS (jeton signe, 8 heures)
+# ---------------------------------------------------------------
+JETON_ATS_SEL = "ats-token"
+JETON_ATS_DUREE = 8 * 3600  # 8 heures
+
+
+def ats_required(view):
+    """Reserve une vue aux comptes du groupe ATS (jeton dans l'en-tete Authorization)."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        entete = request.headers.get("Authorization", "")
+        jeton = entete[7:] if entete.startswith("Bearer ") else ""
+        User = get_user_model()
+        try:
+            data = signing.loads(jeton, salt=JETON_ATS_SEL,
+                                 max_age=JETON_ATS_DUREE)
+            user = User.objects.get(pk=data["uid"], is_active=True)
+        except (signing.BadSignature, User.DoesNotExist, KeyError):
+            return JsonResponse({"error": "Authentification requise"}, status=401)
+        if not user.groups.filter(name="ATS").exists():
+            return JsonResponse({"error": "Acces reserve a l'ATS"}, status=403)
+        request.ats_user = user
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+@csrf_exempt  # sans risque : authentification par en-tete, pas par cookie
 @require_POST
+def ats_login(request):
+    try:
+        body = json.loads(request.body)
+    except ValueError:
+        return JsonResponse({"error": "Requete invalide"}, status=400)
+    user = authenticate(
+        request, username=body.get("username"), password=body.get("password")
+    )
+    if user is None or not user.groups.filter(name="ATS").exists():
+        return JsonResponse({"error": "Identifiants invalides"}, status=401)
+    jeton = signing.dumps({"uid": user.pk}, salt=JETON_ATS_SEL)
+    return JsonResponse({"token": jeton, "username": user.username})
+
+
+@csrf_exempt  # sans risque : authentification par en-tete, pas par cookie
+@require_POST
+@ats_required
 def check_in(request, reference):
     try:
         reg = Registration.objects.get(reference=reference)
@@ -294,11 +339,8 @@ def check_in(request, reference):
     if reg.payment_status != Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Paiement requis"}, status=403)
 
-    # Temporaire : le pointeur est le premier superutilisateur.
-    # Plus tard, ce sera l'utilisateur ATS connecte.
-    pointeur = get_user_model().objects.filter(is_superuser=True).first()
-    if pointeur is None:
-        return JsonResponse({"error": "Aucun utilisateur ATS"}, status=500)
+    # Le pointeur est le compte ATS connecte (verifie par ats_required)
+    pointeur = request.ats_user
 
     attendance, created = Attendance.objects.get_or_create(
         registration=reg, defaults={"checked_by": pointeur}

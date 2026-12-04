@@ -4,12 +4,62 @@ import '../M4/Inscription.css'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+const CLE = 'ats_token'
+
+function lireJeton() {
+  try {
+    return sessionStorage.getItem(CLE) || ''
+  } catch {
+    return ''
+  }
+}
+
+function garderJeton(jeton) {
+  try {
+    if (jeton) sessionStorage.setItem(CLE, jeton)
+    else sessionStorage.removeItem(CLE)
+  } catch {
+    /* stockage indisponible : la session durera le temps de la page */
+  }
+}
 
 function Pointage() {
+  const [token, setToken] = useState(lireJeton)
+  const [utilisateur, setUtilisateur] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
   const [reference, setReference] = useState('')
   const [resultat, setResultat] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [camera, setCamera] = useState(false)
+
+  const deconnexion = () => {
+    garderJeton('')
+    setToken('')
+    setCamera(false)
+    setResultat(null)
+  }
+
+  const connexion = async (e) => {
+    e.preventDefault()
+    setErreur(null)
+    try {
+      const r = await fetch(`${API}/api/payments/ats/login/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: utilisateur, password: motDePasse }),
+      })
+      const data = await r.json()
+      if (!r.ok) {
+        setErreur(data.error || 'Connexion impossible')
+        return
+      }
+      garderJeton(data.token)
+      setToken(data.token)
+      setMotDePasse('')
+    } catch {
+      setErreur('Serveur injoignable')
+    }
+  }
 
   const pointer = async (texte) => {
     setErreur(null)
@@ -22,8 +72,14 @@ function Pointage() {
     try {
       const r = await fetch(`${API}/api/payments/registrations/${m[0]}/check-in/`, {
         method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
       })
       const data = await r.json()
+      if (r.status === 401) {
+        deconnexion()
+        setErreur('Session expirée : reconnecte-toi')
+        return
+      }
       if (!r.ok) {
         setErreur(data.error || 'Inscription introuvable')
         return
@@ -59,6 +115,33 @@ function Pointage() {
     }
   }, [camera])
 
+  if (!token) {
+    return (
+      <div className="inscription">
+        <h2>Espace ATS</h2>
+        <form onSubmit={connexion}>
+          <label htmlFor="utilisateur">Identifiant</label>
+          <input
+            id="utilisateur"
+            autoComplete="username"
+            value={utilisateur}
+            onChange={(e) => setUtilisateur(e.target.value)}
+          />
+          <label htmlFor="mdp">Mot de passe</label>
+          <input
+            id="mdp"
+            type="password"
+            autoComplete="current-password"
+            value={motDePasse}
+            onChange={(e) => setMotDePasse(e.target.value)}
+          />
+          <button type="submit" style={{ marginTop: 8 }}>Se connecter</button>
+        </form>
+        {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      </div>
+    )
+  }
+
   return (
     <div className="inscription">
       <h2>Pointage à l'entrée</h2>
@@ -91,7 +174,7 @@ function Pointage() {
 
       {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 
-        {resultat && (
+      {resultat && (
         <div
           style={{
             marginTop: 16,
@@ -111,6 +194,14 @@ function Pointage() {
           <p style={{ margin: 0, fontSize: 18 }}>{resultat.category}</p>
         </div>
       )}
+
+      <button
+        type="button"
+        onClick={deconnexion}
+        style={{ marginTop: 16, background: '#6b7280' }}
+      >
+        Se déconnecter
+      </button>
     </div>
   )
 }
