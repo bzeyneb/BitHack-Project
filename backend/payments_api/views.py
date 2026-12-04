@@ -1,4 +1,5 @@
 import json
+import os
 
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -351,9 +352,9 @@ def certificate(request, reference):
     if doc.is_revoked:
         return JsonResponse({"error": "Attestation revoquee"}, status=403)
 
-    url = request.build_absolute_uri(
-        f"/api/payments/certificates/{doc.verification_code}/verify/"
-    )
+    frontend = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    url = f"{frontend}/verifier/{doc.verification_code}"
+
     qr_img = qrcode.make(url, border=1)
     qr_buffer = io.BytesIO()
     qr_img.save(qr_buffer, format="PNG")
