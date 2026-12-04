@@ -20,6 +20,7 @@ from reportlab.pdfgen import canvas
 
 from documents.models import Attendance, Document
 from registrations.models import RegistrationCategory, Registration, Payment
+from .models import EventATS
 
 
 def categories(request, event_id):
@@ -335,6 +336,11 @@ def check_in(request, reference):
         reg = Registration.objects.get(reference=reference)
     except (Registration.DoesNotExist, ValueError):
         return JsonResponse({"error": "Inscription introuvable"}, status=404)
+
+    if not EventATS.objects.filter(event=reg.event, user=request.ats_user).exists():
+        return JsonResponse(
+            {"error": "Vous n'etes pas affecte a cet evenement"}, status=403
+        )
 
     if reg.payment_status != Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Paiement requis"}, status=403)
