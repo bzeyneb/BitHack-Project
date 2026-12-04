@@ -552,6 +552,16 @@ def verify_certificate(request, code):
     )
 
 
+def attestation_ouverte(evenement):
+    """L'attestation n'est delivree qu'apres la fin de l'evenement (IN-05).
+
+    ATTESTATION_APRES_FIN=false la delivre tout de suite (demonstration).
+    """
+    if os.environ.get("ATTESTATION_APRES_FIN", "true").lower() == "false":
+        return True
+    return timezone.now() >= evenement.end_date
+
+
 def certificate(request, reference):
     from pathlib import Path
 
@@ -562,6 +572,12 @@ def certificate(request, reference):
 
     if not Attendance.objects.filter(registration=reg).exists():
         return JsonResponse({"error": "Presence non confirmee"}, status=403)
+
+    if not attestation_ouverte(reg.event):
+        return JsonResponse(
+            {"error": "L'attestation sera disponible apres la fin de l'evenement"},
+            status=403,
+        )
 
     doc, _ = Document.objects.get_or_create(
         registration=reg,
