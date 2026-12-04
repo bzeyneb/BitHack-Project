@@ -458,6 +458,7 @@ def check_in(request, reference):
         {
             "full_name": reg.full_name,
             "category": reg.category.get_name_display(),
+            "payment_status": reg.payment_status,
             "already_checked_in": not created,
             "checked_at": attendance.checked_at.isoformat(),
         }

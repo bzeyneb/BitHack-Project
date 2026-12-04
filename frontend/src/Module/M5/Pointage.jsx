@@ -219,6 +219,9 @@ function Pointage() {
                 {resultat.full_name}
               </p>
               <p style={{ margin: 0, fontSize: 18 }}>{resultat.category}</p>
+              <p style={{ margin: '8px 0 0', fontSize: 16, fontWeight: 600 }}>
+                {resultat.payment_status === 'PAID' ? '✓ Paiement confirmé' : 'Paiement non confirmé'}
+              </p>
             </div>
           )}
         </>
