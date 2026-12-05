@@ -183,6 +183,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Configuration des invitations scientifiques
 
 FRONTEND_URL = "http://localhost:5173"
+REGISTRATION_REQUIRES_LOGIN = os.environ.get("REGISTRATION_REQUIRES_LOGIN", "false").lower() == "true"
 
 # SMTP de test (MailHog : EMAIL_HOST=localhost, EMAIL_PORT=1025).
 # Sans EMAIL_HOST, les messages s'affichent dans la console.

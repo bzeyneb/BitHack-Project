@@ -26,6 +26,7 @@ services:
       DATABASE_URL: postgres://bithack:bithack-local-only@db:5432/bithack
       ALLOWED_HOSTS: localhost,127.0.0.1,backend
       CSRF_TRUSTED_ORIGINS: http://localhost:5173
+      REGISTRATION_REQUIRES_LOGIN: "true"
       # Par defaut MailHog ; un serveur reel se regle dans le fichier .env
       EMAIL_HOST: ${EMAIL_HOST:-mailhog}
       EMAIL_PORT: ${EMAIL_PORT:-1025}

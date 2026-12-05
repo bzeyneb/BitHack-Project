@@ -149,6 +149,13 @@ def register(request, event_id):
     if not (account.is_authenticated and account.email.lower() == email):
         account = None
 
+    if settings.REGISTRATION_REQUIRES_LOGIN and account is None:
+        return JsonResponse(
+            {"error": "Connectez-vous avec le compte de cette adresse e-mail "
+                      "(ou créez un compte) pour vous inscrire"},
+            status=403,
+        )
+
     # Le prix vient de la base, jamais du client
     try:
         with transaction.atomic():
@@ -166,7 +173,7 @@ def register(request, event_id):
             if mode == refused:
                 return JsonResponse(
                     {"error": f"Manifestation {event.get_format_display().lower()} : "
-                     "ce mode de participation n'est pas propose"},
+                              "ce mode de participation n'est pas propose"},
                     status=400
                 )
             amount = category.price
@@ -302,8 +309,7 @@ def receipt(request, reference):
     if payment is None:
         return JsonResponse({"error": "Aucun paiement reussi"}, status=404)
 
-    frontend = os.environ.get(
-        "FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
+    frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
     story = [
         pdfkit.Pill("PAYÉ"),
         Spacer(1, 12),
@@ -360,8 +366,7 @@ def badge(request, reference):
     if reg.payment_status != Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Paiement requis"}, status=403)
 
-    frontend = os.environ.get(
-        "FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
+    frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
     url = f"{frontend}/verifier-inscription/{reg.reference}"
 
     return HttpResponse(pdfkit.badge_pdf(reg, url), content_type="application/pdf")
@@ -375,8 +380,7 @@ def ats_login(request):
 
 
 def ats_scope(user):
-    institution_id = getattr(
-        getattr(user, "profile", None), "institution_id", None)
+    institution_id = getattr(getattr(user, "profile", None), "institution_id", None)
     if institution_id is None:
         return EventATS.objects.none()
     return EventATS.objects.filter(user=user, event__institution_id=institution_id)
@@ -643,8 +647,7 @@ def certificate(request, reference):
     if doc.is_revoked:
         return JsonResponse({"error": "Attestation revoquee"}, status=403)
 
-    frontend = os.environ.get(
-        "FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
+    frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
     url = f"{frontend}/verification/{doc.verification_code}"
 
     content = pdfkit.certificate_pdf(

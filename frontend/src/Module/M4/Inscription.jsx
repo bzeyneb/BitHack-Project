@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthContext'
 import './Inscription.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api'
 
 
 function Inscription() {
+  const { user, loading } = useAuth()
   const [categories, setCategories] = useState([])
   const [categorieId, setCategorieId] = useState('')
-  const [nom, setNom] = useState('')
-  const [email, setEmail] = useState('')
   const [envoye, setEnvoye] = useState(false)
   const [erreur, setErreur] = useState(null)
   const [reference, setReference] = useState(null)
@@ -81,8 +81,8 @@ function Inscription() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        full_name: nom,
-        email: email,
+        full_name: user.full_name,
+        email: user.email,
         category_id: Number(categorieId),
         attendance_mode: mode,
         consent: consentement,
@@ -104,15 +104,15 @@ function Inscription() {
   const rejoindreAttente = async () => {
     setErreur(null)
     setAttente('')
-    if (!nom.trim() || !email.trim() || !consentement) {
-      setErreur('Renseignez le nom, l’e-mail et le consentement.')
+    if (!consentement) {
+      setErreur('Le consentement est obligatoire.')
       return
     }
     try {
       const r = await fetch(`${API}/payments/events/${eventId}/waitlist/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ full_name: nom, email, category_id: Number(categorieId), consent: consentement }),
+        body: JSON.stringify({ full_name: user.full_name, email: user.email, category_id: Number(categorieId), consent: consentement }),
       })
       const data = await r.json()
       if (!r.ok) {
@@ -143,13 +143,28 @@ function Inscription() {
 
   if (evenements === null) return <p>Chargement...</p>
   if (!evenement) return <p>{erreur || 'Aucune manifestation ouverte aux inscriptions.'}</p>
+  if (loading) return <p>Chargement...</p>
+  if (!user) {
+    return (
+      <div className="inscription">
+        <h2>Inscription</h2>
+        <p>Pour vous inscrire, connectez-vous ou créez un compte.</p>
+        <p>
+          <Link to="/login" state={{ from: { pathname: '/inscription' } }}>Se connecter</Link>
+        </p>
+        <p>
+          <Link to="/creer-compte">Créer un compte</Link>
+        </p>
+      </div>
+    )
+  }
 
     if (envoye) {
     return (
       <div className="inscription">
         <h2>Inscription enregistrée</h2>
         <p>
-          {nom}, catégorie {categorie.label} : {prix} DA — {evenement.title}
+          {user.full_name}, catégorie {categorie.label} : {prix} DA — {evenement.title}
         </p>
         <p><span className="statut attente">En attente de paiement</span></p>
         <p className="reference">Référence : {reference}</p>
@@ -187,10 +202,10 @@ function Inscription() {
       </select>
 
       <label htmlFor="nom">Nom complet</label>
-      <input id="nom" required value={nom} onChange={(e) => setNom(e.target.value)} />
+      <input id="nom" required readOnly value={user.full_name} />
 
       <label htmlFor="email">Email</label>
-      <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input id="email" type="email" required readOnly value={user.email} />
 
       <label htmlFor="categorie">Catégorie</label>
       <select id="categorie" value={categorieId} onChange={(e) => setCategorieId(e.target.value)}>
