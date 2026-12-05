@@ -148,13 +148,13 @@ function Inscription() {
     return (
       <div className="inscription">
         <h2>Inscription</h2>
-        <p>Pour vous inscrire, connectez-vous ou créez un compte.</p>
-        <p>
-          <Link to="/login" state={{ from: { pathname: '/inscription' } }}>Se connecter</Link>
-        </p>
-        <p>
-          <Link to="/creer-compte">Créer un compte</Link>
-        </p>
+        <p>Connectez-vous pour vous inscrire. Pas encore de compte ? Créez-en un en quelques instants.</p>
+        <Link className="btn-lien" to="/login" state={{ from: { pathname: '/inscription' } }}>
+          Se connecter
+        </Link>
+        <Link className="btn-lien secondaire" to="/creer-compte">
+          Créer un compte
+        </Link>
       </div>
     )
   }

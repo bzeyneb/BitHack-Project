@@ -111,3 +111,23 @@
 }
 .inscription .btn-danger:hover { background: #fef2f2; }
 .inscription .btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.inscription a.btn-lien {
+  display: block;
+  margin-top: 12px;
+  padding: 12px;
+  background: #2563eb;
+  color: #fff;
+  border-radius: 8px;
+  text-align: center;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+.inscription a.btn-lien:hover { background: #1d4ed8; }
+.inscription a.btn-lien.secondaire {
+  background: #fff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+.inscription a.btn-lien.secondaire:hover { background: #eff6ff; }
