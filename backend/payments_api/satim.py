@@ -210,14 +210,14 @@ def gateway(request, token):
             "<h1>Paiement accepté</h1>" + summary
             + "<p>Votre reçu, votre badge et vos autres documents sont sur la page "
             "de votre inscription.</p>"
-            + f"<a class='b' href='{mon}'>Voir mon inscription et mes documents</a>"
+            + f"<a class='b' href='{mon}' onclick='location.replace(this.href);return false'>Voir mon inscription et mes documents</a>"
         )
     if request.method == "POST" and not error:
         return page(
             "<h1>Paiement refusé</h1>" + summary
             + "<p>Votre inscription reste en attente de paiement.</p>"
             + f"<a class='b' href='{gateway_url(registration.reference)}'>Réessayer</a>"
-            + f"<a class='b sec' href='/mon-inscription/{registration.reference}'>Mon inscription</a>"
+            + f"<a class='b sec' href='/mon-inscription/{registration.reference}' onclick='location.replace(this.href);return false'>Mon inscription</a>"
         )
     indice = (
         "<p class='note'>Test : la carte 4000 0000 0000 0002 est refusée, "

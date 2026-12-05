@@ -206,7 +206,7 @@ function Inscription() {
         </option>
         <option value="ONLINE" disabled={evenement.format === 'ONSITE'}>En ligne</option>
       </select>
-      {places !== null && <p>Places en présentiel restantes : {places}</p>}
+      {mode === 'ONSITE' && places !== null && <p>Places en présentiel restantes : {places}</p>}
 
       {mode === 'ONSITE' && (
         <>

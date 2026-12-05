@@ -227,11 +227,9 @@ function MonInscription() {
                 Attestation (PDF)
               </a>
               <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0' }}>
-                {data.present
-                  ? finEvenement
-                    ? `Disponible à partir du ${finEvenement}.`
-                    : "Disponible après l'événement."
-                  : "Disponible après l'événement, pour les participants présents."}
+              {finEvenement
+                ? `Disponible à partir du ${finEvenement}, pour les participants présents.`
+                : "Disponible après l'événement, pour les participants présents."}
               </p>
             </>
           )}
