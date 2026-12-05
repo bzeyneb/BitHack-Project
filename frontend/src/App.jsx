@@ -30,6 +30,7 @@ import Dashboard from './modules/M1/Dashboard'
 import ValidationQueue from './modules/validation/ValidationQueue'
 import AgendaPage from './modules/agenda/AgendaPage'
 import CallSettingsPage from './modules/call/CallSettingsPage'
+import OrganisationPage from './modules/organisation/OrganisationPage'
 import N3Validation from './modules/M1/N3Validation'
 import ResearcherSpace from './modules/M1/ResearcherSpace'
 
@@ -440,6 +441,15 @@ export default function App() {
               }
             />
 
+            <Route
+              path="comite-organisation"
+              element={
+                <ProtectedRoute>
+                  <OrganisationPage />
+                </ProtectedRoute>
+              }
+            />
+
             <Route path="agenda" element={<AgendaPage />} />
 
             <Route
@@ -529,7 +539,7 @@ export default function App() {
             <Route
               path="pointage"
               element={
-                <ProtectedRoute allowedRoles={['A3']}>
+                <ProtectedRoute>
                   <Pointage />
                 </ProtectedRoute>
               }

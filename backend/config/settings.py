@@ -189,10 +189,14 @@ FRONTEND_URL = "http://localhost:5173"
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "1025"))
 EMAIL_TIMEOUT = 5
+# Serveur SMTP reel (facultatif) : identifiants dans .env, jamais sur Git.
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
 EMAIL_BACKEND = (
     "django.core.mail.backends.smtp.EmailBackend"
     if EMAIL_HOST
     else "django.core.mail.backends.console.EmailBackend"
 )
 
-DEFAULT_FROM_EMAIL = "ScienceHub <noreply@sciencehub.example>"
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or "ScienceHub <noreply@sciencehub.example>"

@@ -1,3 +1,4 @@
+import { BudgetLines, CalendarWarnings, FormatAndEntity } from "./ProposalFields";
 import { useState, useEffect } from "react";
 
 import {
@@ -44,7 +45,10 @@ function CreateEvent({
   objectives: editingEvent?.objectives || "",
   description: editingEvent?.description || "",
 
-  budget: editingEvent?.budget ?? ""
+  budget: editingEvent?.budget ?? "",
+  format: editingEvent?.format || "ONSITE",
+  entity: "",
+  budgetLines: editingEvent?.budgetLines || []
 
 });
   // Documents sélectionnés
@@ -416,6 +420,8 @@ function CreateEvent({
 
             </select>
 
+            <FormatAndEntity form={form} setForm={setForm} />
+
           </div>
 
         )}
@@ -661,11 +667,16 @@ function CreateEvent({
 
             {/* BUDGET ESTIME */}
 
+            <CalendarWarnings form={form} />
+
+            <BudgetLines form={form} setForm={setForm} />
+
             <label>Budget estimé (DA) *</label>
 
             <input
               type="number"
               name="budget"
+              readOnly={(form.budgetLines || []).length > 0}
               min="0"
               value={form.budget}
               onChange={handleChange}

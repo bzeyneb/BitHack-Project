@@ -21,6 +21,8 @@ class RegistrationCategory(models.Model):
         PRESENTER = "PRESENTER", "Communicant"
         AUDITOR = "AUDITOR", "Auditeur"
         STUDENT = "STUDENT", "Étudiant"
+        GUEST = "GUEST", "Invité"
+        VOLUNTEER = "VOLUNTEER", "Bénévole"
 
     event = models.ForeignKey(
         Event,

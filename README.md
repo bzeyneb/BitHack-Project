@@ -60,6 +60,8 @@ Mot de passe commun en local : constante `LOCAL_DEMO_PASSWORD` de
 | `ats.accueil` | Agent d'accueil (A3) |
 | `doyen` | Faculté (N2) |
 | `rectorat` | Rectorat (N3) |
+| `orga.president`, `tresorier`, `logistique`, `communication` | Comité d'organisation |
+| `benevole1`, `benevole2`, `benevole3` | Bénévoles (scan des badges) |
 
 ## Déroulé de la démonstration
 
@@ -106,6 +108,5 @@ Voir [docs/schema.md](docs/schema.md).
 
 ## Limites connues
 
-Non réalisés : comité d'organisation, calendrier universitaire (RG-03),
-salles R13, webhook SATIM, pointage en ligne et par un bénévole, lien visio
-personnel, documentation OpenAPI.
+Non réalisés : salles de l'entité et R13, documentation OpenAPI. Le calendrier
+universitaire est reconstruit (à ajuster dans l'admin).

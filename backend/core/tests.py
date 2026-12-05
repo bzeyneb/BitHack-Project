@@ -67,7 +67,9 @@ class SeedDemoTests(TestCase):
         )
         self.assertEqual(ScientificGuest.objects.count(), 2)
         self.assertEqual(
-            Registration.objects.exclude(category__name="GUEST").count(), 30
+            Registration.objects.exclude(
+                category__name__in=["GUEST", "VOLUNTEER"]
+            ).count(), 30
         )
 
     def test_external_author_only_sees_own_papers(self):
@@ -88,7 +90,9 @@ class SeedDemoTests(TestCase):
             Submission.objects.filter(submitted_by=owner).count(), 3
         )
         self.assertEqual(
-            Registration.objects.exclude(category__name="GUEST").count(), 30
+            Registration.objects.exclude(
+                category__name__in=["GUEST", "VOLUNTEER"]
+            ).count(), 30
         )
 
     def test_every_account_can_log_in(self):

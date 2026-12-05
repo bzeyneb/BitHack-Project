@@ -91,6 +91,22 @@ class M1EventViewSet(viewsets.ModelViewSet):
                 "Votre profil doit être associé à une institution."
             })
 
+        entity = profile.institution
+
+        chosen = serializer.validated_data.pop("entity", None)
+
+        if chosen:
+
+            entity = next(
+                (e for e in workflow.allowed_entities(user) if e.id == chosen),
+                None
+            )
+
+            if entity is None:
+                raise ValidationError({
+                    "entity": "Entité non autorisée pour votre profil."
+                })
+
         title = serializer.validated_data["title"]
 
         base_slug = slugify(title) or "manifestation"
@@ -101,7 +117,7 @@ class M1EventViewSet(viewsets.ModelViewSet):
 
         serializer.save(
             organizer=user,
-            institution=profile.institution,
+            institution=entity,
             slug=unique_slug,
             status=Event.Status.DRAFT
         )
@@ -130,6 +146,20 @@ class M1EventViewSet(viewsets.ModelViewSet):
             })
 
         serializer.instance = event
+
+        chosen = serializer.validated_data.pop("entity", None)
+
+        if chosen:
+            entity = next(
+                (e for e in workflow.allowed_entities(self.request.user)
+                 if e.id == chosen),
+                None
+            )
+            if entity is None:
+                raise ValidationError({
+                    "entity": "Entité non autorisée pour votre profil."
+                })
+            event.institution = entity
 
         # Revalider les donnees apres verrouillage
 
@@ -227,7 +257,7 @@ class M1EventViewSet(viewsets.ModelViewSet):
                 "message":
                 f"Manifestation soumise au niveau {level}.",
 
-                "warnings": workflow.warnings_for(event),
+                "warnings": workflow.all_warnings(event),
 
                 "event":
                 self.get_serializer(event).data

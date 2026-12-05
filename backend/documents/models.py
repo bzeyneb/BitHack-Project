@@ -105,6 +105,8 @@ class Attestation(models.Model):
     class Kind(models.TextChoices):
         COMMUNICATION = "COMMUNICATION", "Communication"
         EVALUATOR = "EVALUATOR", "Évaluation scientifique"
+        ORGANISATION = "ORGANISATION", "Comité d'organisation"
+        VOLUNTEER = "VOLUNTEER", "Bénévolat"
 
     kind = models.CharField(max_length=20, choices=Kind.choices)
 

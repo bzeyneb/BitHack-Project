@@ -31,7 +31,7 @@ class DashboardTests(APITestCase):
         totals = self.get("dir.labo", "organizer").json()["totals"]
         self.assertEqual(totals["events"], 2)
         self.assertEqual(totals["submissions"], 12)
-        self.assertEqual(totals["registrations"], 32)
+        self.assertEqual(totals["registrations"], 35)
         self.assertEqual(totals["payable"], 30)
         self.assertGreater(Decimal(str(totals["revenue"])), 0)
 

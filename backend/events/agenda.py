@@ -1,7 +1,7 @@
 """Agenda consolide (EV-04) et liste fixe des types (RG-02)."""
 from django.utils.dateparse import parse_date
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from . import workflow
@@ -79,4 +79,20 @@ def agenda(request):
         "internal": internal,
         "faculties": [{"id": k, "name": v} for k, v in sorted(faculties.items(), key=lambda x: x[1])],
         "events": items,
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def proposal_options(request):
+    """Formulaire de proposition : entites permises et avertissements RG-03."""
+    start = parse_date(request.query_params.get("start", ""))
+    end = parse_date(request.query_params.get("end", "")) or start
+    return Response({
+        "entities": [
+            {"id": e.id, "name": e.name, "type": e.get_type_display()}
+            for e in workflow.allowed_entities(request.user)
+        ],
+        "formats": [{"code": c, "label": l} for c, l in Event.Format.choices],
+        "calendar_warnings": workflow.calendar_warnings(start, end),
     })

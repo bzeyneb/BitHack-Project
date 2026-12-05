@@ -189,6 +189,10 @@ export function formatEvent(event) {
 
     budget: Number(event.estimated_budget || 0),
 
+    format: event.format || "ONSITE",
+
+    budgetLines: event.budget_lines || [],
+
     approvedBudget: event.approved_budget == null
       ? null
       : Number(event.approved_budget),
@@ -334,6 +338,15 @@ export function prepareEventData(event) {
       : null,
 
     estimated_budget: budget,
+
+    format: event.format || "ONSITE",
+
+    budget_lines: (event.budgetLines || []).map(line => ({
+      label: line.label,
+      amount: Number(line.amount) || 0,
+    })),
+
+    ...(event.entity ? { entity: Number(event.entity) } : {}),
 
   };
 }

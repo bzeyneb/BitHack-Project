@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from accounts.models import Institution
 
-from .models import Event, EventTypeRule
+from .models import CalendarPeriod, Event, EventTypeRule
 
 PENDING = {
     "N1": Event.Status.PENDING_N1,
@@ -121,3 +121,35 @@ def warnings_for(event):
         f"Chevauchement de dates (RG-15) avec « {other.title} »."
         for other in overlapping_events(event)
     ]
+
+
+def calendar_warnings(start, end):
+    """RG-03 : jours feries, vacances et examens. start et end : dates."""
+    if not start or not end:
+        return []
+    return [
+        f"Calendrier (RG-03) : {item.get_kind_display().lower()} « {item.label} » "
+        f"du {item.start_date:%d/%m/%Y} au {item.end_date:%d/%m/%Y}."
+        for item in CalendarPeriod.objects.filter(
+            start_date__lte=end, end_date__gte=start
+        )
+    ]
+
+
+def all_warnings(event):
+    dates = [
+        timezone.localdate(value) if value else None
+        for value in (event.start_date, event.end_date)
+    ]
+    return calendar_warnings(*dates) + warnings_for(event)
+
+
+def allowed_entities(user):
+    """Entite du profil et entites dont elle depend."""
+    profile = getattr(user, "profile", None)
+    entity = getattr(profile, "institution", None)
+    found = []
+    while entity and entity not in found:
+        found.append(entity)
+        entity = entity.parent
+    return found

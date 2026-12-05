@@ -1,4 +1,6 @@
 
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from . import workflow
@@ -29,6 +31,11 @@ class M1ValidationSerializer(serializers.ModelSerializer):
         ]
 
         read_only_fields = fields
+
+
+class BudgetLineSerializer(serializers.Serializer):
+    label = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0)
 
 
 # ==========================================
@@ -66,7 +73,26 @@ class M1EventSerializer(serializers.ModelSerializer):
     needs_budget_code = serializers.SerializerMethodField()
 
     def get_warnings(self, obj):
-        return workflow.warnings_for(obj)
+        return workflow.all_warnings(obj)
+
+    entity = serializers.IntegerField(required=False, write_only=True)
+
+    format_label = serializers.CharField(
+        source="get_format_display", read_only=True
+    )
+
+    def validate_budget_lines(self, value):
+        if not isinstance(value, list) or len(value) > 20:
+            raise serializers.ValidationError("Liste de postes invalide.")
+        lines = []
+        for item in value:
+            serializer = BudgetLineSerializer(data=item)
+            serializer.is_valid(raise_exception=True)
+            lines.append({
+                "label": serializer.validated_data["label"],
+                "amount": str(serializer.validated_data["amount"]),
+            })
+        return lines
 
     def get_circuit(self, obj):
         return workflow.circuit(obj)
@@ -83,6 +109,10 @@ class M1EventSerializer(serializers.ModelSerializer):
 
         fields = [
             "warnings",
+            "format",
+            "format_label",
+            "budget_lines",
+            "entity",
             "circuit",
             "needs_budget_code",
             "id",
@@ -161,6 +191,12 @@ class M1EventSerializer(serializers.ModelSerializer):
     # Validation des dates
 
     def validate(self, attrs):
+
+        # Le budget previsionnel est la somme des postes
+        if attrs.get("budget_lines"):
+            attrs["estimated_budget"] = sum(
+                Decimal(line["amount"]) for line in attrs["budget_lines"]
+            )
 
         start_date = attrs.get(
             "start_date",

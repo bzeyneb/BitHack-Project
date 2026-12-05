@@ -121,6 +121,7 @@ export const WORKSPACES = [
     routes: [
       '/notifications',
       '/attestations',
+      '/comite-organisation',
     ],
     canAccess: (user) => Boolean(user),
   },
@@ -142,7 +143,7 @@ export const WORKSPACES = [
     home: '/pointage',
     routes: ['/pointage'],
     canAccess: (user) =>
-      hasAnyRole(user, ['A3']),
+      hasAnyRole(user, ['A3']) || user?.is_volunteer === true,
   },
 ]
 

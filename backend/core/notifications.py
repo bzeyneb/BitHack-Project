@@ -28,6 +28,9 @@ def send_email_later(address, title, message):
     """Envoi apres validation de la transaction ; un SMTP absent ne bloque rien."""
     if is_muted() or not address:
         return
+    # Avec un serveur reel, ne pas ecrire aux adresses fictives de la demo.
+    if settings.EMAIL_HOST_USER and address.lower().endswith("@example.com"):
+        return
     transaction.on_commit(
         lambda: send_mail(
             title,

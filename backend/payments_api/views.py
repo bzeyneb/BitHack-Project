@@ -19,7 +19,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
-from events.models import Event
+from events.models import Event, OrganisationMember
 from documents.models import Attendance, Attestation, Document
 from registrations.models import RegistrationCategory, Registration, Payment
 from .online import join_url
@@ -458,7 +458,7 @@ def ats_scope(user):
 
 
 @api_view(["POST"])
-@permission_classes([IsATS])
+@permission_classes([IsAuthenticated])
 @transaction.atomic
 def check_in(request, reference):
 
@@ -475,22 +475,30 @@ def check_in(request, reference):
             status=status.HTTP_404_NOT_FOUND
         )
 
-    # Vérification du périmètre institutionnel
-    profile = getattr(request.user, "profile", None)
+    # Benevole de cet evenement, ou agent ATS affecte et de la meme entite
+    volunteer = OrganisationMember.objects.filter(
+        event_id=registration.event_id, user=request.user, role="VOLUNTEER"
+    ).exists()
 
-    if (
-        profile is None
-        or profile.institution_id is None
-        or profile.institution_id
-        != registration.event.institution_id
-    ):
-        return Response(
-            {"error": "Manifestation hors de votre périmètre."},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    if not EventATS.objects.filter(event_id=registration.event_id, user=request.user).exists():
-        return Response({"error": "Vous n'etes pas affecte a cet evenement"}, status=403)
+    if not volunteer:
+        profile = getattr(request.user, "profile", None)
+        if not IsATS().has_permission(request, None):
+            return Response(
+                {"error": "Pointage reserve aux agents ATS et aux benevoles."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        if (
+            profile is None
+            or profile.institution_id is None
+            or profile.institution_id
+            != registration.event.institution_id
+        ):
+            return Response(
+                {"error": "Manifestation hors de votre périmètre."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        if not EventATS.objects.filter(event_id=registration.event_id, user=request.user).exists():
+            return Response({"error": "Vous n'etes pas affecte a cet evenement"}, status=403)
 
     # Vérification du paiement
     if registration.payment_status != Registration.PaymentStatus.PAID:

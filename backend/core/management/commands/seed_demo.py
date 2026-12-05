@@ -9,8 +9,8 @@ l'avancement. Pour repartir de zero, utiliser une base vide.
 Les fichiers du kit officiel ne sont pas dans le depot : les donnees sont
 reconstruites d'apres le cahier des charges.
 
-Non charges, faute de modele : calendrier universitaire, 6 salles,
-comite d'organisation et ses 3 benevoles.
+Non charge, faute de modele : les 6 salles.
+Le calendrier est reconstruit avec des dates usuelles.
 """
 import io
 import os
@@ -31,7 +31,10 @@ from reportlab.pdfgen import canvas
 
 from accounts.models import Institution, UserProfile
 from core.notifications import muted
-from events.models import CommitteeMember, Event, Theme, Validation
+from events.models import (
+    CalendarPeriod, CommitteeMember, Event, OrganisationMember, Theme, Validation,
+)
+from events.organisation import register_volunteer
 from payments_api.models import EventATS, EventCapacity
 from programs.models import ScientificGuest
 from registrations.models import Payment, Registration, RegistrationCategory
@@ -89,6 +92,13 @@ ACCOUNTS = {
     "ats.accueil": ("Mourad", "Ziani", "A3", "lab"),
     "doyen": ("Abdelkader", "Brahimi", "N2", "faculty"),
     "rectorat": ("Houria", "Lamri", "N3", "university"),
+    "orga.president": ("Sofia", "Haddou", "A2", "lab"),
+    "tresorier": ("Bilal", "Amrane", "A3", "lab"),
+    "logistique": ("Yasmine", "Ferhi", "A3", "lab"),
+    "communication": ("Riad", "Mokrani", "A2", "info"),
+    "benevole1": ("Ines", "Boudiaf", "A1", "info"),
+    "benevole2": ("Adam", "Zerrouki", "A1", "info"),
+    "benevole3": ("Sara", "Hamdi", "A1", "elec"),
 }
 
 EXPERTISE = {
@@ -192,6 +202,7 @@ class Command(BaseCommand):
         self.now = timezone.now()
         call_command("setup_roles", stdout=io.StringIO())
 
+        self.seed_calendar()
         institutions = self.seed_institutions()
         users = self.seed_users(institutions, password)
         events = self.seed_events(institutions, users)
@@ -209,6 +220,7 @@ class Command(BaseCommand):
         self.seed_guests(conference, categories)
         self.seed_registrations(conference, categories, submissions)
 
+        self.seed_organisation(conference, users)
         EventCapacity.objects.get_or_create(
             event=conference, defaults={"onsite_capacity": 100}
         )
@@ -349,6 +361,47 @@ class Command(BaseCommand):
                 },
             )[0]
         return events
+
+    def seed_calendar(self):
+        """Periodes reconstruites a partir de dates usuelles (a ajuster
+        dans l'admin avec le calendrier officiel)."""
+        year = self.now.year + 1
+        rows = [
+            ("HOLIDAY", "Yennayer", (1, 12), (1, 12)),
+            ("HOLIDAY", "Fête du Travail", (5, 1), (5, 1)),
+            ("HOLIDAY", "Fête de l'Indépendance", (7, 5), (7, 5)),
+            ("HOLIDAY", "Anniversaire de la Révolution", (11, 1), (11, 1)),
+            ("EXAMS", "Examens du premier semestre", (1, 14), (1, 28)),
+            ("VACATION", "Vacances de printemps", (3, 21), (4, 4)),
+            ("VACATION", "Vacances d'été", (7, 15), (8, 31)),
+        ]
+        for kind, label, first, last in rows:
+            CalendarPeriod.objects.get_or_create(
+                label=label,
+                start_date=self.now.date().replace(year=year, month=first[0], day=first[1]),
+                defaults={
+                    "kind": kind,
+                    "end_date": self.now.date().replace(year=year, month=last[0], day=last[1]),
+                },
+            )
+
+    def seed_organisation(self, conference, users):
+        roles = {
+            "orga.president": "PRESIDENT",
+            "tresorier": "TREASURER",
+            "logistique": "LOGISTICS",
+            "communication": "COMMUNICATION",
+            "benevole1": "VOLUNTEER",
+            "benevole2": "VOLUNTEER",
+            "benevole3": "VOLUNTEER",
+        }
+        for username, role in roles.items():
+            OrganisationMember.objects.get_or_create(
+                event=conference, user=users[username],
+                defaults={"role": role},
+            )
+            if role == "VOLUNTEER":
+                register_volunteer(conference, users[username])
 
     def seed_committee(self, conference, users):
         members = {}

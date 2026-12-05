@@ -55,7 +55,8 @@ export default function AttestationsPage() {
       })
       setMessage(
         `Nouvelles attestations : ${created.participation} participation, ` +
-        `${created.communication} communication, ${created.evaluator} évaluateur.`,
+        `${created.communication} communication, ${created.evaluator} évaluateur, ` +
+        `${created.organisation} comité d’organisation, ${created.volunteer} bénévole.`,
       )
       setVersion((value) => value + 1)
     } catch (err) {

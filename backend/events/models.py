@@ -85,6 +85,18 @@ class Event(models.Model):
         blank=True
     )
 
+    class Format(models.TextChoices):
+        ONSITE = "ONSITE", "Présentiel"
+        HYBRID = "HYBRID", "Hybride"
+        ONLINE = "ONLINE", "En ligne"
+
+    format = models.CharField(
+        max_length=10, choices=Format.choices, default=Format.ONSITE
+    )
+
+    # [{"label": "RESTAURATION", "amount": "1000.00"}]
+    budget_lines = models.JSONField(default=list, blank=True)
+
     estimated_budget = models.DecimalField(
         max_digits=14,
         decimal_places=2,
@@ -519,3 +531,62 @@ class EventTypeRule(models.Model):
 
     def __str__(self):
         return self.get_code_display()
+
+
+class OrganisationMember(models.Model):
+    """RG-17 : comite d'organisation, distinct du comite scientifique."""
+
+    class Role(models.TextChoices):
+        PRESIDENT = "PRESIDENT", "Président"
+        TREASURER = "TREASURER", "Trésorier"
+        LOGISTICS = "LOGISTICS", "Logistique"
+        COMMUNICATION = "COMMUNICATION", "Communication"
+        VOLUNTEER = "VOLUNTEER", "Bénévole"
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="organisation_members"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="organisation_memberships"
+    )
+    role = models.CharField(max_length=20, choices=Role.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "user"],
+                name="unique_event_organisation_member"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.get_role_display()}"
+
+
+class CalendarPeriod(models.Model):
+    """RG-03 : calendrier universitaire tenu par le rectorat."""
+
+    class Kind(models.TextChoices):
+        HOLIDAY = "HOLIDAY", "Jour férié"
+        VACATION = "VACATION", "Vacances"
+        EXAMS = "EXAMS", "Période d'examens"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    label = models.CharField(max_length=150)
+    start_date = models.DateField()
+    end_date = models.DateField()
+
+    class Meta:
+        ordering = ["start_date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["label", "start_date"], name="unique_calendar_period"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.label} ({self.start_date})"

@@ -10,6 +10,7 @@ from events.models import Event
 from registrations.models import Payment, Registration
 
 from .models import Notification
+from .notifications import send_email_later
 
 User = get_user_model()
 
@@ -108,3 +109,13 @@ class NotificationTests(APITestCase):
         )
         r = self.client.post(f"/api/notifications/{mine.pk}/read/")
         self.assertEqual(r.json()["unread_count"], 0)
+
+@override_settings(EMAIL_HOST_USER="compte@smtp.test")
+class RealServerTests(APITestCase):
+
+    def test_fictitious_addresses_are_never_sent_to_a_real_server(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            send_email_later("personne@example.com", "T", "C")
+            send_email_later("personne@univ.test", "T", "C")
+        self.assertEqual([m.to for m in mail.outbox], [["personne@univ.test"]])
+

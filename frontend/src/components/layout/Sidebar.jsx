@@ -167,6 +167,12 @@ export default function Sidebar({
       allowed: hasRole('A2', 'N1', 'N2', 'N3', 'N4'),
     },
     {
+      to: '/comite-organisation',
+      label: 'Comité d’organisation',
+      icon: 'users',
+      allowed: Boolean(user),
+    },
+    {
       to: '/attestations',
       label: 'Mes attestations',
       icon: 'shield',
@@ -236,7 +242,7 @@ export default function Sidebar({
       to: '/pointage',
       label: 'Pointage ATS',
       icon: 'scan',
-      allowed: hasRole('A3'),
+      allowed: hasRole('A3') || user?.is_volunteer === true,
     },
   ].filter((link) => link.allowed)
 

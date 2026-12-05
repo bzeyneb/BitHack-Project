@@ -64,6 +64,12 @@ def get_user_data(user):
             has_pending_invitations
         ),
 
+        "is_volunteer": user.organisation_memberships.filter(
+            role="VOLUNTEER"
+        ).exists(),
+
+        "is_organisation_member": user.organisation_memberships.exists(),
+
         "is_reviewer": accepted_memberships.filter(
             role="REVIEWER"
         ).exists(),

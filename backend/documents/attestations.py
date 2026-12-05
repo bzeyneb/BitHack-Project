@@ -33,7 +33,27 @@ def issue_attestations(event, actor):
         raise ValidationError(
             "Les attestations sont délivrées après la fin de l'événement."
         )
-    created = {"participation": 0, "communication": 0, "evaluator": 0}
+    created = {
+        "participation": 0, "communication": 0, "evaluator": 0,
+        "organisation": 0, "volunteer": 0,
+    }
+
+    # Comite d'organisation et benevoles : membres declares.
+    for member in event.organisation_members.select_related("user"):
+        if not member.user.email:
+            continue
+        volunteer = member.role == "VOLUNTEER"
+        _, new = Attestation.objects.get_or_create(
+            event=event,
+            kind=(Attestation.Kind.VOLUNTEER if volunteer
+                  else Attestation.Kind.ORGANISATION),
+            email=member.user.email.lower(),
+            submission=None,
+            defaults={
+                "full_name": member.user.get_full_name() or member.user.username
+            },
+        )
+        created["volunteer" if volunteer else "organisation"] += new
 
     # Participation : inscription payee ET presence pointee.
     for registration in Registration.objects.filter(
@@ -178,10 +198,14 @@ def pdf(request, code):
             width / 2, height - 295, item.submission.title[:80]
         )
     else:
-        page.drawCentredString(
-            width / 2, height - 270,
-            "a rendu l'ensemble de ses évaluations scientifiques",
-        )
+        sentence = {
+            Attestation.Kind.EVALUATOR:
+                "a rendu l'ensemble de ses évaluations scientifiques",
+            Attestation.Kind.ORGANISATION:
+                "a été membre du comité d'organisation",
+            Attestation.Kind.VOLUNTEER: "a participé en tant que bénévole",
+        }.get(item.kind, "")
+        page.drawCentredString(width / 2, height - 270, sentence)
     page.setFont("Helvetica-Bold", 16)
     page.drawCentredString(width / 2, height - 345, item.event.title[:70])
     page.drawImage(ImageReader(qr), width - 170, 50, width=110, height=110)

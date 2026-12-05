@@ -27,6 +27,18 @@ class PublicEventSerializer(serializers.ModelSerializer):
     committee = PublicCommitteeSerializer(source="public_committee", many=True)
     submission_open = serializers.SerializerMethodField()
 
+    organisation = serializers.SerializerMethodField()
+
+    def get_organisation(self, obj):
+        return [
+            {
+                "name": m.user.get_full_name() or m.user.username,
+                "affiliation": getattr(getattr(getattr(m.user, "profile", None), "institution", None), "name", ""),
+                "role_label": m.get_role_display(),
+            }
+            for m in obj.organisation_members.select_related("user__profile__institution")
+        ]
+
     def get_organizer_name(self, obj):
         return obj.organizer.get_full_name() or obj.organizer.username
 
@@ -36,4 +48,4 @@ class PublicEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Event
-        fields = ("id", "slug", "title", "event_type", "event_type_label", "institution_name", "organizer_name", "description", "objectives", "location", "start_date", "end_date", "submission_start", "submission_deadline", "review_deadline", "notification_date", "submission_instructions", "published_at", "themes", "committee", "submission_open")
+        fields = ("id", "slug", "title", "event_type", "event_type_label", "institution_name", "organizer_name", "description", "objectives", "location", "start_date", "end_date", "submission_start", "submission_deadline", "review_deadline", "notification_date", "submission_instructions", "published_at", "themes", "committee", "organisation", "submission_open")
