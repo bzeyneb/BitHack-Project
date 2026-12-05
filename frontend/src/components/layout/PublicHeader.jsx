@@ -17,6 +17,7 @@ import WorkspaceSwitcher from './WorkspaceSwitcher'
 const publicLinks = [
   { to: '/', label: 'Accueil' },
   { to: '/manifestations', label: 'Manifestations' },
+  { to: '/agenda', label: 'Agenda' },
   { to: '/communications', label: 'Appels à communications' },
   { to: '/inscription', label: 'Inscription' },
   { to: '/verification', label: 'Vérification' },
