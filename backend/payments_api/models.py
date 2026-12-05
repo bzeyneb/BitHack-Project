@@ -81,3 +81,31 @@ class ArchiveDeposit(models.Model):
 
     def __str__(self):
         return f"{self.get_target_display()} - {self.reference}"
+
+
+class Lodging(models.Model):
+    """Bonus IN-06 : hebergement en residence universitaire, places limitees."""
+
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.CASCADE, related_name="lodgings")
+    name = models.CharField(max_length=150)
+    description = models.CharField(max_length=255, blank=True)
+    places = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.places} places)"
+
+
+class LodgingBooking(models.Model):
+    registration = models.OneToOneField(
+        "registrations.Registration", on_delete=models.CASCADE,
+        related_name="lodging_booking")
+    lodging = models.ForeignKey(
+        Lodging, on_delete=models.CASCADE, related_name="bookings")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.registration} - {self.lodging}"

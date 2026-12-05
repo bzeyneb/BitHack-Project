@@ -10,7 +10,7 @@ from core.notifications import notify_person
 from documents.models import Attendance, Document
 from registrations.models import Registration
 
-from .models import Cancellation
+from .models import Cancellation, LodgingBooking
 from .online import join_url
 from .views import limiter
 
@@ -98,6 +98,7 @@ def cancel(request, reference):
     reg.payment_status = Registration.PaymentStatus.FAILED
     reg.save(update_fields=["payment_status", "updated_at"])
     Document.objects.filter(registration=reg).update(is_revoked=True)
+    LodgingBooking.objects.filter(registration=reg).delete()  # la place d'hebergement est liberee
 
     AuditLog.objects.create(
         actor=None,

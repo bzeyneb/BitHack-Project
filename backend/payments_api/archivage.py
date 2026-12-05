@@ -25,7 +25,7 @@ from programs.services import check_program_permission
 from registrations.models import Payment, Registration, WaitingEntry
 from submissions.models import Submission
 
-from .models import ArchiveDeposit, Cancellation
+from .models import ArchiveDeposit, Cancellation, Lodging, LodgingBooking
 
 
 def _event(request, event_id):
@@ -141,6 +141,14 @@ def rapport_bytes(event):
     estime = Decimal(event.estimated_budget or 0)
     attente = WaitingEntry.objects.filter(event=event).count()
 
+    places = sum(h.places for h in Lodging.objects.filter(event=event))
+    reservees = LodgingBooking.objects.filter(lodging__event=event).count()
+    if places:
+        story_hebergement = (f" Hébergement en résidence universitaire : {reservees} "
+                             f"réservation(s) pour {places} place(s).")
+    else:
+        story_hebergement = ""
+
     soums = Submission.objects.filter(event=event)
     decisions = {}
     for s in soums:
@@ -160,7 +168,7 @@ def rapport_bytes(event):
         P(f"{en_ligne} inscription(s) en ligne, {total - en_ligne} en présentiel. "
           f"Taux de paiement : {_pct(payes, total)}. Taux de présence parmi les payés : "
           f"{_pct(pres, payes)}. {annulations.count()} annulation(s) ; "
-          f"{attente} personne(s) en liste d'attente.", "justified"),
+          f"{attente} personne(s) en liste d'attente.{story_hebergement}", "justified"),
         Spacer(1, 18),
         P("2. Bilan financier", "h1"),
         pdfkit.table(["Poste", "Montant"], [

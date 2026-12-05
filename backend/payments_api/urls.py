@@ -1,6 +1,6 @@
 
 from django.urls import path
-from . import archivage, cancellation, online, satim, views, visa, waitlist
+from . import archivage, cancellation, hebergement, online, satim, views, visa, waitlist
 
 urlpatterns = [
     # M4 : Inscriptions et paiements
@@ -19,12 +19,16 @@ urlpatterns = [
     path("registrations/<uuid:reference>/badge/", views.badge),
     path("registrations/<uuid:reference>/status/", cancellation.status),
     path("registrations/<uuid:reference>/cancel/", cancellation.cancel),
+    path("registrations/<uuid:reference>/lodging/", hebergement.hebergement),
 
     # M6 : Editions de cloture
     path("events/<int:event_id>/livre-actes.pdf", archivage.livre_actes),
     path("events/<int:event_id>/rapport-final.pdf", archivage.rapport_final),
     path("events/<int:event_id>/archive.zip", archivage.archive_zip),
     path("events/<int:event_id>/depots/", archivage.depots),
+    path("events/<int:event_id>/hebergements/", hebergement.hebergements),
+    path("events/<int:event_id>/hebergements/<int:pk>/", hebergement.hebergement_supprimer),
+    path("events/<int:event_id>/hebergements.csv", hebergement.hebergements_csv),
 
     # M5 : Pointage et attestations
     path("registrations/<uuid:reference>/check-in/", views.check_in),

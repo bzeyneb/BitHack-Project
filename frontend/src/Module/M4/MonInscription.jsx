@@ -13,6 +13,66 @@ const STATUTS = {
 const formaterDate = (iso) =>
   iso ? new Date(iso).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : ''
 
+function Hebergement({ reference }) {
+  const url = `${API}/payments/registrations/${reference}/lodging/`
+  const [h, setH] = useState(null)
+  const [erreur, setErreur] = useState(null)
+
+  const appel = useCallback(
+    async (options) => {
+      try {
+        const r = await fetch(url, options)
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error || 'Hébergement indisponible')
+        setH(d)
+        setErreur(null)
+      } catch (e) {
+        setErreur(e.message)
+      }
+    },
+    [url]
+  )
+
+  useEffect(() => {
+    const t = setTimeout(() => appel({}), 0)
+    return () => clearTimeout(t)
+  }, [appel])
+
+  if (!h || !h.options.length) return null
+
+  const reserver = (id) =>
+    appel({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lodging_id: id }),
+    })
+
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h3>Hébergement en résidence universitaire</h3>
+      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      {h.booking && <p>Réservé : <strong>{h.booking.name}</strong></p>}
+      {h.options.map((o) => (
+        <p key={o.id}>
+          <strong>{o.name}</strong> {o.description && `— ${o.description}`}
+          <br />
+          {o.available} place(s) disponible(s) sur {o.places}
+          <br />
+          {h.booking?.lodging_id === o.id ? (
+            <button type="button" className="btn-secondaire" onClick={() => appel({ method: 'DELETE' })}>
+              Annuler cette réservation
+            </button>
+          ) : (
+            <button type="button" disabled={!o.available} onClick={() => reserver(o.id)}>
+              {h.booking ? 'Changer pour cet hébergement' : 'Réserver'}
+            </button>
+          )}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function MonInscription() {
   const { reference } = useParams()
   const navigate = useNavigate()
@@ -151,6 +211,10 @@ function MonInscription() {
             </a>
           )}
         </>
+      )}
+
+      {!data.cancelled && data.payment_status === 'PAID' && data.mode === 'ONSITE' && (
+        <Hebergement reference={data.reference} />
       )}
 
       {!data.cancelled && data.payment_status !== 'PAID' && (

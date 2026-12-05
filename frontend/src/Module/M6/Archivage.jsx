@@ -20,6 +20,76 @@ const CIBLES = [
   ['ASJP', 'Indexation ASJP', "Indexation sur la plateforme nationale de revues (service simulé, après la BIB)."],
 ]
 
+function Hebergements({ base }) {
+  const [liste, setListe] = useState([])
+  const [form, setForm] = useState({ name: '', places: '', description: '' })
+  const [erreur, setErreur] = useState('')
+
+  const charger = useCallback(async () => {
+    const r = await fetch(`${base}/hebergements/`, { credentials: 'include' })
+    if (r.ok) setListe(await r.json())
+  }, [base])
+
+  useEffect(() => {
+    const t = setTimeout(charger, 0)
+    return () => clearTimeout(t)
+  }, [charger])
+
+  async function ajouter(e) {
+    e.preventDefault()
+    setErreur('')
+    const r = await fetch(`${base}/hebergements/`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': await csrfToken() },
+      body: JSON.stringify({ ...form, places: Number(form.places) }),
+    })
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok) return setErreur(body.detail || 'Ajout impossible')
+    setForm({ name: '', places: '', description: '' })
+    charger()
+  }
+
+  async function supprimer(id) {
+    setErreur('')
+    const r = await fetch(`${base}/hebergements/${id}/`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: { 'X-CSRFToken': await csrfToken() },
+    })
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}))
+      return setErreur(body.detail || 'Suppression impossible')
+    }
+    charger()
+  }
+
+  return (
+    <>
+      <h2>Hébergement (résidence universitaire)</h2>
+      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      {liste.map((h) => (
+        <article className="tb-panel" key={h.id} style={{ padding: 16, marginTop: 12 }}>
+          <h3>{h.name}</h3>
+          <p>{h.description}</p>
+          <p>{h.booked} réservée(s) sur {h.places} place(s).</p>
+          <button type="button" onClick={() => supprimer(h.id)}>Supprimer</button>
+        </article>
+      ))}
+      <form className="tb-panel" onSubmit={ajouter} style={{ padding: 16, marginTop: 12, display: 'grid', gap: 8 }}>
+        <input required placeholder="Nom (ex. Cité universitaire A)" value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <input placeholder="Description" value={form.description}
+          onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        <input required type="number" min="1" placeholder="Nombre de places" value={form.places}
+          onChange={(e) => setForm({ ...form, places: e.target.value })} />
+        <button type="submit" className="tb-btn-primary">Ajouter un hébergement</button>
+      </form>
+      <p><a className="tb-btn" href={`${base}/hebergements.csv`}>Liste des hébergés (CSV)</a></p>
+    </>
+  )
+}
+
 export default function Archivage() {
   const { id } = useParams()
   const base = `${API}/payments/events/${id}`
@@ -103,6 +173,7 @@ export default function Archivage() {
           )
         })}
       </div>
+      <Hebergements base={base} />
       <p style={{ marginTop: 16 }}><Link to="/dashboards">← Retour aux tableaux de bord</Link></p>
     </section>
   )
