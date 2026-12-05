@@ -23,6 +23,7 @@ from events.models import CommitteeMember
 from registrations.models import Registration
 from submissions.models import ReviewAssignment
 
+from .attestation_fond import couleurs_attestation, fond_attestation
 from .editions import _acces_edition, _communications_retenues
 from .models import Attestation, OrganizationMember
 from .views import limiter
@@ -173,30 +174,28 @@ def _dessiner(attestation, personne, evenement):
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=(W, H))
 
-    fond = Path(__file__).resolve().parent / "assets" / "fond_attestation.png"
-    if fond.exists():
-        c.drawImage(str(fond), 0, 0, width=W, height=H)
-    else:
-        c.setFillColor(colors.HexColor("#f3ead9"))
-        c.rect(0, 0, W, H, fill=1, stroke=0)
-
     kind = attestation.kind
+    _, principal, secondaire = couleurs_attestation(kind)
+
+    # fond blanc, cadre de la couleur du type d'attestation
+    c.drawImage(ImageReader(fond_attestation(kind)), 0, 0, width=W, height=H)
+
     titre = TITRES[kind]
-    c.setFillColor(MARINE)
+    c.setFillColor(principal)
     taille_titre = 34 if len(titre) < 32 else 22
     c.setFont("Helvetica-Bold", taille_titre)
     c.drawCentredString(W / 2, H - 140, titre)
 
-    c.setFillColor(BLEU)
+    c.setFillColor(secondaire)
     c.setFont("Helvetica", 14)
     c.drawCentredString(W / 2, H - 190, "Il est certifié que")
 
     nom = attestation.holder_name
-    c.setFillColor(MARINE)
+    c.setFillColor(principal)
     c.setFont("Helvetica-Bold", _taille_nom(c, nom, W - 300))
     c.drawCentredString(W / 2, H - 245, nom)
 
-    c.setFillColor(BLEU)
+    c.setFillColor(secondaire)
     c.setFont("Helvetica", 14)
     y_evenement = H - 330
     if kind == Attestation.Kind.EVALUATOR:
@@ -216,27 +215,27 @@ def _dessiner(attestation, personne, evenement):
     c.drawCentredString(W / 2, H - 290, phrase)
 
     if kind == Attestation.Kind.PRESENTER:
-        c.setFillColor(MARINE)
+        c.setFillColor(principal)
         c.setFont("Helvetica-Bold", 15)
         c.drawCentredString(
             W / 2, H - 316, f"« {attestation.role_label[:85]} »")
-        c.setFillColor(BLEU)
+        c.setFillColor(secondaire)
         c.setFont("Helvetica", 14)
         c.drawCentredString(W / 2, H - 342, "lors de")
         y_evenement = H - 380
 
-    c.setFillColor(MARINE)
+    c.setFillColor(principal)
     c.setFont("Helvetica-Bold", 22)
     c.drawCentredString(W / 2, y_evenement, evenement.title[:50])
 
-    c.setFillColor(BLEU)
+    c.setFillColor(secondaire)
     c.setFont("Helvetica", 11)
     c.drawString(140, 80, f"Délivrée le {attestation.issued_at:%d/%m/%Y}")
 
     c.setFillColor(colors.white)
     c.roundRect(W - 180, 62, 100, 100, 6, fill=1, stroke=0)
     c.drawImage(ImageReader(qr_buffer), W - 175, 67, width=90, height=90)
-    c.setFillColor(MARINE)
+    c.setFillColor(principal)
     c.setFont("Helvetica", 8)
     c.drawCentredString(W - 130, 50, "Vérifier l'authenticité")
 

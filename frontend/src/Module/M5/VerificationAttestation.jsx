@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Medaille, Croix } from './Verification'
+import { Coche, Croix } from './Verification'
 import './Verification.css'
 
 const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
+const COULEURS = {
+  PARTICIPATION: '#14396b',
+  PRESENTER: '#7a1f2e',
+  EVALUATOR: '#3a424d',
+  ORGANIZER: '#165c37',
+  VOLUNTEER: '#a06a00',
+}
 
 export default function VerificationAttestation() {
   const { code } = useParams()
@@ -42,7 +49,10 @@ export default function VerificationAttestation() {
 
   return (
     <div className="verif">
-      <div className={`verif-cadre ${ok ? '' : 'invalide'}`}>
+      <div
+        className={`verif-cadre ${ok ? '' : 'invalide'}`}
+        style={ok && data ? { '--accent': COULEURS[data.kind] } : undefined}
+>
         <span className="coin hg" /><span className="coin hd" />
         <span className="coin bg" /><span className="coin bd" />
         <h2 className="verif-titre">{titres[etat]}</h2>
@@ -58,7 +68,7 @@ export default function VerificationAttestation() {
 
         <div className="verif-sceau">
           <p className="verif-pied">Vérification effectuée<br />par le serveur</p>
-          {ok ? <Medaille /> : <Croix />}
+          {ok ? <Coche /> : <Croix />}
         </div>
       </div>
     </div>

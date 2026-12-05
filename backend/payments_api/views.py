@@ -342,7 +342,7 @@ def receipt(request, reference):
     c = canvas.Canvas(buffer, pagesize=A4)
 
     # Bandeau de titre
-    c.setFillColor(colors.HexColor("#1a6103"))
+    c.setFillColor(colors.HexColor("#14396b"))
     c.rect(0, height - 110, width, 110, fill=1, stroke=0)
     c.setFillColor(colors.white)
     c.setFont("Helvetica-Bold", 24)
@@ -374,7 +374,7 @@ def receipt(request, reference):
         y -= 33  # modifié (était 36)
 
     # Statut
-    c.setFillColor(colors.HexColor("#16a34a"))
+    c.setFillColor(colors.HexColor("#14396b"))
     c.roundRect(50, height - 485, 90, 30, 8, fill=1, stroke=0)
     c.setFillColor(colors.white)
     c.setFont("Helvetica-Bold", 13)
@@ -831,7 +831,7 @@ def attestation_ouverte(evenement):
 
 
 def certificate(request, reference):
-    from pathlib import Path
+    from .attestation_fond import couleurs_attestation, fond_attestation
 
     try:
         reg = Registration.objects.get(reference=reference)
@@ -866,55 +866,49 @@ def certificate(request, reference):
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=(W, H))
 
-    marine = colors.HexColor("#1f3a5f")
-    bleu = colors.HexColor("#3b6ea5")
-
-    # Fond et cadre : image Canva (sinon fond beige de secours)
-    fond = Path(__file__).resolve().parent / "assets" / "fond_attestation.png"
-    if fond.exists():
-        c.drawImage(str(fond), 0, 0, width=W, height=H)
-    else:
-        c.setFillColor(colors.HexColor("#f3ead9"))
-        c.rect(0, 0, W, H, fill=1, stroke=0)
+    # Fond blanc, cadre bleu (type : participation)
+    _, principal, secondaire = couleurs_attestation("PARTICIPATION")
+    c.drawImage(ImageReader(fond_attestation("PARTICIPATION")),
+                0, 0, width=W, height=H)
 
     # Titre
-    c.setFillColor(marine)
+    c.setFillColor(principal)
     c.setFont("Helvetica-Bold", 34)
     c.drawCentredString(W / 2, H - 140, "ATTESTATION DE PARTICIPATION")
 
-    c.setFillColor(bleu)
+    c.setFillColor(secondaire)
     c.setFont("Helvetica", 14)
-    c.drawCentredString(W / 2, H - 190, "Il est certifie que")
+    c.drawCentredString(W / 2, H - 190, "Il est certifié que")
 
     # Nom
-    c.setFillColor(marine)
+    c.setFillColor(principal)
     c.setFont("Helvetica-Bold", 30)
     c.drawCentredString(W / 2, H - 245, reg.full_name[:40])
 
-    c.setFillColor(bleu)
+    c.setFillColor(secondaire)
     c.setFont("Helvetica", 14)
     c.drawCentredString(
         W / 2, H - 290,
-        f"a participe en qualite de {reg.category.get_name_display().lower()} a"
+        f"a participé en qualité de {reg.category.get_name_display().lower()} à"
     )
 
     # Evenement
-    c.setFillColor(marine)
+    c.setFillColor(principal)
     c.setFont("Helvetica-Bold", 22)
     c.drawCentredString(W / 2, H - 330, reg.event.title[:50])
 
     # Date de delivrance
-    c.setFillColor(bleu)
+    c.setFillColor(secondaire)
     c.setFont("Helvetica", 11)
-    c.drawString(140, 80, f"Delivree le {doc.generated_at:%d/%m/%Y}")
+    c.drawString(140, 80, f"Délivrée le {doc.generated_at:%d/%m/%Y}")
 
     # QR Code de verification
     c.setFillColor(colors.white)
     c.roundRect(W - 180, 62, 100, 100, 6, fill=1, stroke=0)
     c.drawImage(ImageReader(qr_buffer), W - 175, 67, width=90, height=90)
-    c.setFillColor(marine)
+    c.setFillColor(principal)
     c.setFont("Helvetica", 8)
-    c.drawCentredString(W - 130, 50, "Verifier l'authenticite")
+    c.drawCentredString(W - 130, 50, "Vérifier l'authenticité")
 
     c.save()
     buffer.seek(0)

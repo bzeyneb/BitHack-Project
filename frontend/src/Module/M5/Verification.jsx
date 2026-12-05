@@ -10,40 +10,29 @@ const pick = (d, cles) => {
 };
 
 export function Medaille() {
-  const feuille = (cote, a) => {
-    const r = (a * Math.PI) / 180;
-    const x = 60 + cote * 33 * Math.sin(r);
-    const y = 62 + 33 * Math.cos(r);
-    const rot = cote * (90 - a + 20);
-    return (
-      <ellipse key={`${cote}${a}`} cx="0" cy="0" rx="3.2" ry="8" fill="#b8860b"
-        transform={`translate(${x} ${y}) rotate(${rot})`} />
-    );
-  };
-  const angles = [15, 35, 55, 75, 95, 115, 135];
   return (
     <svg viewBox="0 0 120 150" role="img" aria-label="Sceau de certification">
-      <defs>
-        <radialGradient id="or" cx="35%" cy="30%" r="80%">
-          <stop offset="0" stopColor="#fff2b0" />
-          <stop offset="0.5" stopColor="#e8bd45" />
-          <stop offset="1" stopColor="#b8860b" />
-        </radialGradient>
-      </defs>
-      <polygon points="38,92 58,100 52,146 42,136 28,142" fill="#c0262d" />
-      <polygon points="82,92 62,100 68,146 78,136 92,142" fill="#a71d24" />
-      <circle cx="60" cy="60" r="56" fill="url(#or)" />
-      <circle cx="60" cy="60" r="56" fill="none" stroke="#b8860b" strokeWidth="3" strokeDasharray="1.6 1.6" />
-      <circle cx="60" cy="60" r="48" fill="url(#or)" stroke="#d9a62e" strokeWidth="1.5" />
-      {angles.map((a) => feuille(1, a))}
-      {angles.map((a) => feuille(-1, a))}
+      <polygon points="38,92 58,100 52,146 42,136 28,142" fill="currentColor" opacity="0.75" />
+      <polygon points="82,92 62,100 68,146 78,136 92,142" fill="currentColor" opacity="0.9" />
+      <circle cx="60" cy="60" r="56" fill="currentColor" />
+      <circle cx="60" cy="60" r="47" fill="none" stroke="#fff" strokeWidth="2.5" />
+      <path d="M38 62 L54 78 L83 44" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function Coche() {
+  return (
+    <svg viewBox="0 0 120 120" role="img" aria-label="Inscription confirmée">
+      <circle cx="60" cy="60" r="52" fill="#166534" />
+      <path d="M38 62 L54 78 L83 44" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
 export function Croix() {
   return (
-    <svg viewBox="0 0 120 120" role="img" aria-label="Attestation non valide">
+    <svg viewBox="0 0 120 120" role="img" aria-label="Non valide">
       <circle cx="60" cy="60" r="52" fill="#b91c1c" />
       <path d="M40 40 L80 80 M80 40 L40 80" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
     </svg>

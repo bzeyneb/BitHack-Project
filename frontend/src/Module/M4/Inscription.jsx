@@ -133,28 +133,29 @@ function Inscription() {
   if (categories.length === 0 && erreur) return <p>Erreur : {erreur}</p>
 
   if (envoye) {
+    const statutClasse = paiement === 'PAID' ? 'paye' : paiement === 'FAILED' ? 'echec' : 'attente'
+    const statutTexte =
+      paiement === 'PAID' ? 'Payé' : paiement === 'FAILED' ? 'Paiement échoué' : 'En attente de paiement'
     return (
       <div className="inscription">
-        <h2>Inscription enregistrée</h2>
-        <p>
-          {nom}, catégorie {categorie.label} : {formaterPrix(montant)}
-        </p>
-        <p style={{ margin: 0, color: '#6b7280' }}>
-          Participation {mode === 'ONLINE' ? 'en ligne' : 'en présentiel'}
-        </p>
-        <p>
-          <span
-            className={`statut ${
-              paiement === 'PAID' ? 'paye' : paiement === 'FAILED' ? 'echec' : 'attente'
-            }`}
-          >
-            {paiement === 'PAID' ? 'Payé' : paiement === 'FAILED' ? 'Paiement échoué' : 'En attente de paiement'}
-          </span>
-        </p>
+        <p className="insc-surtitre">Inscription enregistrée</p>
+        <h1>{paiement === 'PAID' ? 'Merci, vous êtes inscrit(e)' : 'Finalisez votre paiement'}</h1>
+        <p className="insc-sous">Conservez votre référence pour retrouver votre inscription.</p>
+
+        <div className="recap">
+          <div><span>Participant</span><strong>{nom}</strong></div>
+          <div><span>Catégorie</span><strong>{categorie.label}</strong></div>
+          <div>
+            <span>Participation</span>
+            <strong>{mode === 'ONLINE' ? 'En ligne' : 'En présentiel'}</strong>
+          </div>
+          <div><span>Montant</span><strong>{formaterPrix(montant)}</strong></div>
+          <div><span>Statut</span><span className={`statut ${statutClasse}`}>{statutTexte}</span></div>
+        </div>
         <p className="reference">Référence : {reference}</p>
 
         {paiement === 'PAID' && (
-          <>
+          <div className="insc-actions">
             <a
               className="lien-recu"
               href={`${API}/api/payments/registrations/${reference}/receipt/`}
@@ -164,23 +165,24 @@ function Inscription() {
               Télécharger le reçu (PDF)
             </a>
             <a
-              className="lien-recu"
+              className="lien-recu secondaire"
               href={`${API}/api/payments/registrations/${reference}/badge/`}
               target="_blank"
               rel="noreferrer"
-              style={{ background: '#1f3a5f' }}
             >
               Télécharger le badge (PDF)
             </a>
-          </>
+          </div>
         )}
 
         {paiement === 'PAID' && jeton && <LienEnLigne jeton={jeton} />}
 
-        {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+        {erreur && <p role="alert">{erreur}</p>}
 
         {paiement !== 'PAID' && (
           <form onSubmit={payerParCarte}>
+            <h2 className="insc-titre-paiement">Paiement par carte CIB</h2>
+
             <label htmlFor="carte">Numéro de carte</label>
             <input
               id="carte"
@@ -191,34 +193,39 @@ function Inscription() {
               onChange={(e) => setCarte(e.target.value)}
             />
 
-            <label htmlFor="expiration">Expiration</label>
-            <input
-              id="expiration"
-              required
-              placeholder="MM/AA"
-              value={expiration}
-              maxLength={5}
-              onChange={(e) => {
-                const chiffres = e.target.value.replace(/\D/g, '').slice(0, 4)
-                setExpiration(
-                  chiffres.length > 2 ? `${chiffres.slice(0, 2)}/${chiffres.slice(2)}` : chiffres
-                )
-              }}
-            />
-
-            <label htmlFor="cvv">Code (CVV)</label>
-            <input
-              id="cvv"
-              required
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={cvv}
-              onChange={(e) => setCvv(e.target.value)}
-            />
+            <div className="insc-ligne">
+              <div>
+                <label htmlFor="expiration">Expiration</label>
+                <input
+                  id="expiration"
+                  required
+                  placeholder="MM/AA"
+                  value={expiration}
+                  maxLength={5}
+                  onChange={(e) => {
+                    const chiffres = e.target.value.replace(/\D/g, '').slice(0, 4)
+                    setExpiration(
+                      chiffres.length > 2 ? `${chiffres.slice(0, 2)}/${chiffres.slice(2)}` : chiffres
+                    )
+                  }}
+                />
+              </div>
+              <div>
+                <label htmlFor="cvv">Code (CVV)</label>
+                <input
+                  id="cvv"
+                  required
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={cvv}
+                  onChange={(e) => setCvv(e.target.value)}
+                />
+              </div>
+            </div>
 
             {import.meta.env.DEV && (
-              <p style={{ fontSize: 13, color: '#6b7280' }}>
+              <p className="discret">
                 Simulation : la carte 4000 0000 0000 0002 est refusée, toute autre carte est acceptée.
               </p>
             )}
@@ -232,28 +239,43 @@ function Inscription() {
 
   return (
     <form className="inscription" onSubmit={handleSubmit}>
-      <h2>Inscription</h2>
+      <p className="insc-surtitre">Inscription</p>
+      <h1>Rejoindre l'événement</h1>
+      <p className="insc-sous">Remplissez le formulaire, puis réglez par carte CIB.</p>
 
       <label htmlFor="nom">Nom complet</label>
       <input id="nom" required value={nom} onChange={(e) => setNom(e.target.value)} />
 
       <label htmlFor="email">Email</label>
-      <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input
+        id="email"
+        type="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
 
-      <label htmlFor="categorie">Catégorie</label>
-      <select id="categorie" value={categorieId} onChange={(e) => setCategorieId(e.target.value)}>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>{c.label}</option>
-        ))}
-      </select>
+      <div className="insc-ligne">
+        <div>
+          <label htmlFor="categorie">Catégorie</label>
+          <select id="categorie" value={categorieId} onChange={(e) => setCategorieId(e.target.value)}>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="mode">Mode de participation</label>
+          <select id="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="ONSITE">En présentiel</option>
+            <option value="ONLINE">En ligne</option>
+          </select>
+        </div>
+      </div>
 
-      <label htmlFor="mode">Mode de participation</label>
-      <select id="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-        <option value="ONSITE">En présentiel</option>
-        <option value="ONLINE">En ligne</option>
-      </select>
-
-      <p className="tarif">Tarif : <strong>{formaterPrix(prixAffiche)}</strong></p>
+      <p className="tarif">
+        <span>Tarif</span> <strong>{formaterPrix(prixAffiche)}</strong>
+      </p>
 
       <label className="consentement" htmlFor="consentement">
         <input
@@ -269,11 +291,11 @@ function Inscription() {
         </span>
       </label>
 
-      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      {erreur && <p role="alert">{erreur}</p>}
 
       <button type="submit">S'inscrire</button>
 
-      <p style={{ fontSize: 14, color: '#6b7280', textAlign: 'center', marginTop: 16 }}>
+      <p className="insc-pied">
         Déjà inscrit ? <a href="/mon-inscription">Retrouver mon inscription</a>
       </p>
     </form>
