@@ -81,6 +81,13 @@ python manage.py demo_phase termine      # attestations
 
 Avec Docker, préfixer par `docker compose exec backend`.
 
+## Paiement CIB simulé
+
+`POST /api/payments/registrations/<référence>/checkout/` renvoie l'adresse de la
+passerelle. La passerelle notifie `POST /api/payments/webhook/` avec
+`order`, `reference`, `status` (`SUCCESS` ou `FAILED`) et une signature HMAC.
+Une même commande n'est appliquée qu'une fois.
+
 ## Circuit de validation
 
 Types, délais minimaux et passage au rectorat : table **Event type rules** de

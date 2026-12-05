@@ -42,6 +42,21 @@ services:
       mailhog:
         condition: service_started
 
+  # RG-08 et relances : executes automatiquement toutes les heures.
+  scheduler:
+    build: ./backend
+    environment:
+      DEBUG: "True"
+      DATABASE_URL: postgres://bithack:bithack-local-only@db:5432/bithack
+      EMAIL_HOST: mailhog
+      EMAIL_PORT: "1025"
+    command: >
+      sh -c "while true; do sleep 3600;
+             python manage.py run_program_automation;
+             python manage.py send_review_reminders; done"
+    depends_on:
+      - backend
+
   frontend:
     build: ./frontend
     environment:

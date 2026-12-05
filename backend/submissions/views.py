@@ -64,6 +64,7 @@ from .permissions import (
 )
 from accounts.models import Institution
 from rest_framework.permissions import IsAuthenticated
+from core.models import AuditLog, Notification
 from .serializers import SubmissionInstitutionSerializer
 
 from rest_framework.permissions import AllowAny
@@ -782,6 +783,47 @@ class CommitteeSubmissionViewSet(
         response["Cache-Control"] = "private, no-store"
 
         return response
+
+    # Relance manuelle des evaluations en attente (CO-07)
+    @action(detail=True, methods=["post"])
+    def remind(self, request, pk=None):
+
+        submission = self.get_object()
+        now = timezone.now()
+        sent = 0
+
+        for assignment in submission.review_assignments.filter(
+            status__in=[
+                ReviewAssignment.Status.ASSIGNED,
+                ReviewAssignment.Status.IN_PROGRESS,
+            ]
+        ).select_related("reviewer__user"):
+            last = assignment.last_reminder_at
+            if last and (now - last).total_seconds() < 3600:
+                continue
+            assignment.last_reminder_at = now
+            assignment.save(update_fields=["last_reminder_at"])
+            Notification.objects.create(
+                user=assignment.reviewer.user,
+                event=submission.event,
+                type=Notification.NotificationType.REMINDER,
+                title="Relance d'évaluation",
+                message=(
+                    f"Votre évaluation de « {submission.title} » est attendue "
+                    f"avant le {timezone.localtime(assignment.deadline):%d/%m/%Y}."
+                ),
+            )
+            AuditLog.objects.create(
+                actor=request.user,
+                event=submission.event,
+                action=AuditLog.Action.UPDATE,
+                target_type="ReviewAssignment",
+                target_id=str(assignment.id),
+                details={"operation": "MANUAL_REMINDER"},
+            )
+            sent += 1
+
+        return Response({"sent": sent})
 
     # ======================================
     # EXISTING AUTOMATIC ASSIGNMENT

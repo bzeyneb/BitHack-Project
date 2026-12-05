@@ -738,7 +738,8 @@ def decide_submission(
     submission_id,
     actor,
     decision,
-    accepted_format=None
+    accepted_format=None,
+    reason=""
 ):
 
     # 1. Authentication
@@ -982,6 +983,7 @@ def decide_submission(
 
             "decision": submission.decision,
             "accepted_format": submission.accepted_format,
+            "reason": reason,
 
             "completed_reviews": len(assignments),
 

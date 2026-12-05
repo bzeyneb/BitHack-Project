@@ -162,7 +162,7 @@ class V2SubmissionTests(test_anonymity_api.SmartAnonymityAPITests):
     def test_v2_acceptance_requires_format(self):
 
         serializer = DecisionSerializer(data={
-            "decision": "ACCEPTED"
+            "reason": "Motif de test", "decision": "ACCEPTED"
         })
 
         self.assertFalse(serializer.is_valid())
@@ -173,7 +173,7 @@ class V2SubmissionTests(test_anonymity_api.SmartAnonymityAPITests):
         for presentation_format in ["ORAL", "POSTER"]:
 
             serializer = DecisionSerializer(data={
-                "decision": "ACCEPTED",
+                "reason": "Motif de test", "decision": "ACCEPTED",
                 "accepted_format": presentation_format
             })
 
@@ -185,7 +185,7 @@ class V2SubmissionTests(test_anonymity_api.SmartAnonymityAPITests):
     def test_v2_rejection_cannot_have_format(self):
 
         serializer = DecisionSerializer(data={
-            "decision": "REJECTED",
+            "reason": "Motif de test", "decision": "REJECTED",
             "accepted_format": "ORAL"
         })
 
@@ -510,7 +510,8 @@ class V2ScientificWorkflowTests(
             decision_url,
             {
                 "decision": "ACCEPTED",
-                "accepted_format": "ORAL"
+                "accepted_format": "ORAL",
+                "reason": "Contribution pertinente"
             },
             format="json"
         )

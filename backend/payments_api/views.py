@@ -22,6 +22,7 @@ from reportlab.pdfgen import canvas
 from events.models import Event
 from documents.models import Attendance, Attestation, Document
 from registrations.models import RegistrationCategory, Registration, Payment
+from .online import join_url
 from .models import EventATS, EventCapacity
 from .permissions import IsATS
 from core.models import AuditLog
@@ -254,13 +255,14 @@ def pay(request, reference):
         update_fields=["payment_status", "updated_at"]
     )
 
-    return JsonResponse(
-        {
-            "transaction_ref": str(payment.transaction_ref),
-            "status": payment.status,
-            "payment_status": reg.payment_status,
-        }
-    )
+    data = {
+        "transaction_ref": str(payment.transaction_ref),
+        "status": payment.status,
+        "payment_status": reg.payment_status,
+    }
+    if succes and reg.attendance_mode == Registration.AttendanceMode.ONLINE:
+        data["join_url"] = join_url(reg)
+    return JsonResponse(data)
 
 
 def receipt(request, reference):

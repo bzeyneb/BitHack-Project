@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react'
+import '../dashboards/dashboards.css'
+import '../validation/validation.css'
+
+const API = import.meta.env.VITE_API_BASE_URL || '/api'
+const dates = [
+  ['submission_start', 'Ouverture des soumissions'],
+  ['submission_deadline', 'Date limite de soumission'],
+  ['review_deadline', 'Fin des évaluations'],
+  ['notification_date', 'Notification des décisions'],
+]
+
+function csrfToken() {
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : ''
+}
+
+async function call(path, options = {}) {
+  const response = await fetch(`${API}/m1/${path}`, { credentials: 'include', ...options })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(Object.values(body).flat().map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' ') || `Erreur ${response.status}`)
+  }
+  return body
+}
+
+const toLocal = (value) => {
+  if (!value) return ''
+  const d = new Date(value)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+function Form({ eventId }) {
+  const [form, setForm] = useState(null)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    call(`events/${eventId}/call/`)
+      .then((d) => active && setForm({
+        ...Object.fromEntries(dates.map(([k]) => [k, toLocal(d[k])])),
+        submission_instructions: d.submission_instructions,
+        themes: d.themes.join('\n'),
+        criteria: d.review_criteria.map((c) => `${c.name} : ${c.weight}`).join('\n'),
+        reason: '',
+      }))
+      .catch((err) => active && setMessage(err.message))
+    return () => {
+      active = false
+    }
+  }, [eventId])
+
+  if (!form) return <p role="status">{message || 'Chargement…'}</p>
+
+  const bind = (name) => ({
+    value: form[name],
+    required: name !== 'submission_instructions',
+    onChange: (e) => setForm({ ...form, [name]: e.target.value }),
+  })
+  const lines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean)
+
+  async function save(event) {
+    event.preventDefault()
+    setMessage('')
+    try {
+      await call(`events/${eventId}/call/`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({
+          ...Object.fromEntries(dates.map(([k]) => [k, new Date(form[k]).toISOString()])),
+          submission_instructions: form.submission_instructions,
+          themes: lines(form.themes),
+          review_criteria: lines(form.criteria).map((line) => {
+            const [name, weight] = line.split(':')
+            return { name: name.trim(), weight: Number(weight) }
+          }),
+          reason: form.reason,
+        }),
+      })
+      setMessage('Appel à communications enregistré.')
+    } catch (err) {
+      setMessage(err.message)
+    }
+  }
+
+  return (
+    <form className="tb-panel validation-card" onSubmit={save}>
+      <div className="validation-row">
+        {dates.map(([name, label]) => (
+          <label key={name}>{label}<input type="datetime-local" {...bind(name)} /></label>
+        ))}
+      </div>
+      <label>Consignes aux auteurs<textarea rows={3} {...bind('submission_instructions')} /></label>
+      <label>Thèmes (un par ligne)<textarea rows={4} {...bind('themes')} /></label>
+      <label>Critères pondérés (un par ligne, « Nom : poids »)<textarea rows={4} {...bind('criteria')} /></label>
+      <label>Motif de la modification<input {...bind('reason')} /></label>
+      {message && <p role="status" className="tb-message">{message}</p>}
+      <p><button type="submit" className="tb-btn-primary">Enregistrer</button></p>
+    </form>
+  )
+}
+
+export default function CallSettingsPage() {
+  const [events, setEvents] = useState([])
+  const [selected, setSelected] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    call('events/')
+      .then((d) => setEvents(Array.isArray(d) ? d : d.results))
+      .catch((err) => setError(err.message))
+  }, [])
+
+  const eventId = selected || events[0]?.id
+
+  return (
+    <section className="tb-page">
+      <h1>Appel à communications</h1>
+      {error && <p role="alert">{error}</p>}
+      <div className="tb-panel tb-filters">
+        <label>Manifestation
+          <select value={eventId || ''} onChange={(e) => setSelected(e.target.value)}>
+            {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+          </select>
+        </label>
+      </div>
+      {eventId && <Form key={eventId} eventId={eventId} />}
+    </section>
+  )
+}

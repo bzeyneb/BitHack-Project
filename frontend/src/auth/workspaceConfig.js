@@ -43,6 +43,7 @@ export const WORKSPACES = [
     routes: [
       '/organisateur',
       '/planning-scientifique',
+      '/reglage-appel',
     ],
     canAccess: (user) =>
       hasAnyRole(user, ['A2', 'N1', 'N2', 'N3', 'N4']),

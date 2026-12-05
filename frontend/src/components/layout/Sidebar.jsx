@@ -185,6 +185,12 @@ export default function Sidebar({
       allowed: hasRole('A2', 'N1', 'N2', 'N3', 'N4'),
     },
     {
+      to: '/reglage-appel',
+      label: 'Appel à communications',
+      icon: 'article',
+      allowed: hasRole('A2', 'N1', 'N4'),
+    },
+    {
       to: '/planning-scientifique',
       label: 'Planning scientifique',
       icon: 'calendar',

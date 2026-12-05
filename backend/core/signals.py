@@ -4,6 +4,8 @@ from django.dispatch import receiver
 
 from django.contrib.auth import get_user_model
 from events import workflow
+from payments_api.online import join_url
+from programs.models import ScientificGuest
 from documents.models import Attestation, Document
 from events.models import CommitteeMember, Event, Validation
 from registrations.models import Payment
@@ -110,6 +112,8 @@ def payment_result(sender, instance, created, **kwargs):
     if instance.status == Payment.Status.SUCCESS:
         title = "Inscription et paiement confirmés"
         detail = f"Paiement de {instance.amount} DA confirmé."
+        if registration.attendance_mode == "ONLINE":
+            detail += f" Votre lien personnel de connexion : {join_url(registration)}"
     else:
         title = "Paiement échoué"
         detail = "Votre inscription reste en attente de paiement."
@@ -182,3 +186,21 @@ def co_authors_informed(sender, instance, update_fields, **kwargs):
             title=title,
             message=f"Communication « {instance.title} ».",
         )
+
+
+@receiver(post_save, sender=ScientificGuest)
+def remote_guest_receives_link(sender, instance, created, **kwargs):
+    """Etape 5 : l'invite a distance recoit le lien visio de sa session."""
+    session = instance.session
+    if not (created and instance.is_remote and session and session.meeting_url):
+        return
+    notify_person(
+        instance.email,
+        event=instance.event,
+        kind=Kind.INVITATION,
+        title="Votre intervention à distance",
+        message=(
+            f"Session « {session.title} » de « {instance.event.title} ». "
+            f"Lien visio : {session.meeting_url}"
+        ),
+    )

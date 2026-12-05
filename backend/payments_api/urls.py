@@ -1,9 +1,13 @@
 
 from django.urls import path
-from . import views
+from . import online, satim, views
 
 urlpatterns = [
     # M4 : Inscriptions et paiements
+    path("registrations/<uuid:reference>/checkout/", satim.checkout, name="satim-checkout"),
+    path("satim/<str:token>/", satim.gateway, name="satim-gateway"),
+    path("webhook/", satim.webhook, name="satim-webhook"),
+    path("join/<str:token>/", online.join, name="online-join"),
     path("events/<int:event_id>/categories/", views.categories),
     path("events/<int:event_id>/register/", views.register),
     path("events/<int:event_id>/availability/", views.availability),

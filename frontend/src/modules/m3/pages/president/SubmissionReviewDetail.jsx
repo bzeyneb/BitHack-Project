@@ -253,6 +253,32 @@ function ReviewCard({ assignment, index }) {
   )
 }
 
+function ReminderButton({ submissionId }) {
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function remind() {
+    setBusy(true)
+    try {
+      const { sent } = await presidentApi.remindReviewers(submissionId)
+      setMessage(sent ? `${sent} relance(s) envoyée(s).` : 'Déjà relancé il y a moins d’une heure.')
+    } catch (err) {
+      setMessage(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <p>
+      <button type="button" disabled={busy} onClick={remind} style={{ padding: '10px 18px', borderRadius: 10, border: '1px solid #c7d5f5', background: '#fff', color: '#2563eb', fontWeight: 600, cursor: 'pointer' }}>
+        Relancer les évaluateurs en attente
+      </button>{' '}
+      {message && <span role="status">{message}</span>}
+    </p>
+  )
+}
+
 export default function SubmissionReviewDetail({
   submission,
   onBack,
@@ -271,6 +297,7 @@ export default function SubmissionReviewDetail({
 
   const [acceptedFormat, setAcceptedFormat] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
 
   const actionLock = useRef(false)
@@ -350,6 +377,7 @@ export default function SubmissionReviewDetail({
       detail.decision !== 'PENDING' ||
       !selectedDecision ||
       (selectedDecision === 'ACCEPTED' && !acceptedFormat) ||
+      !reason.trim() ||
       !confirmed
     ) return
 
@@ -365,7 +393,8 @@ export default function SubmissionReviewDetail({
           selectedDecision,
           selectedDecision === 'ACCEPTED'
             ? acceptedFormat
-            : null
+            : null,
+          reason.trim()
         )
 
       setSuccess(
@@ -729,6 +758,10 @@ export default function SubmissionReviewDetail({
                 </div>
               )}
 
+              {assignments.some((a) => ['ASSIGNED', 'IN_PROGRESS'].includes(a.status)) && (
+                <ReminderButton key={submissionId} submissionId={submissionId} />
+              )}
+
               {assignments.length === 0 && (
                 <div className="m3-card m3-empty">
                   Aucun reviewer attribué.
@@ -874,6 +907,17 @@ export default function SubmissionReviewDetail({
                     d'évaluation anonyme.
                   </div>
 
+                  <label htmlFor="decision-reason">Motif de la décision *</label>
+                  <textarea
+                    id="decision-reason"
+                    className="m3-input"
+                    rows={3}
+                    maxLength={1000}
+                    value={reason}
+                    disabled={busy}
+                    onChange={event => setReason(event.target.value)}
+                  />
+
                   <label className="m3-pd-confirm">
                     <input
                       type="checkbox"
@@ -893,6 +937,7 @@ export default function SubmissionReviewDetail({
                     className="m3-btn m3-btn-primary"
                     disabled={
                       !confirmed ||
+                      !reason.trim() ||
                       busy ||
                       (selectedDecision === 'ACCEPTED' && !acceptedFormat)
                     }

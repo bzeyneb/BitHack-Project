@@ -29,6 +29,7 @@ import ActivateAccount from './modules/M1/ActivateAccount'
 import Dashboard from './modules/M1/Dashboard'
 import ValidationQueue from './modules/validation/ValidationQueue'
 import AgendaPage from './modules/agenda/AgendaPage'
+import CallSettingsPage from './modules/call/CallSettingsPage'
 import N3Validation from './modules/M1/N3Validation'
 import ResearcherSpace from './modules/M1/ResearcherSpace'
 
@@ -428,6 +429,15 @@ export default function App() {
             <Route
               path="verifier-inscription/:reference"
               element={<VerificationInscription />}
+            />
+
+            <Route
+              path="reglage-appel"
+              element={
+                <ProtectedRoute allowedRoles={['A2', 'N1', 'N2', 'N3', 'N4']}>
+                  <CallSettingsPage />
+                </ProtectedRoute>
+              }
             />
 
             <Route path="agenda" element={<AgendaPage />} />

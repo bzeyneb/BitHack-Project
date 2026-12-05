@@ -390,14 +390,20 @@ export const presidentApi = {
     )
   },
 
+  remindReviewers(id) {
+    return request(`/committee/submissions/${id}/remind/`, {
+      method: 'POST',
+    })
+  },
+
   assignReviewers(id) {
     return request(`/committee/submissions/${id}/assign/`, {
       method: 'POST',
     })
   },
 
-  decideSubmission(id, decision, acceptedFormat = null) {
-    const body = { decision }
+  decideSubmission(id, decision, acceptedFormat = null, reason = '') {
+    const body = { decision, reason }
 
     if (decision === 'ACCEPTED' && acceptedFormat) {
       body.accepted_format = acceptedFormat

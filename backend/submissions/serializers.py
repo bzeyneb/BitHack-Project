@@ -785,9 +785,18 @@ class DecisionSerializer(serializers.Serializer):
         required=False
     )
 
+    # RG-13 : toute decision porte un motif
+    reason = serializers.CharField(
+        max_length=1000,
+        error_messages={
+            "required": "Le motif de la décision est obligatoire.",
+            "blank": "Le motif de la décision est obligatoire.",
+        },
+    )
+
     def validate(self, attrs):
 
-        allowed_fields = {"decision", "accepted_format"}
+        allowed_fields = {"decision", "accepted_format", "reason"}
 
         unexpected_fields = (
             set(self.initial_data.keys()) - allowed_fields
@@ -818,7 +827,8 @@ class DecisionSerializer(serializers.Serializer):
             submission_id=self.context["submission"].id,
             actor=self.context["request"].user,
             decision=validated_data["decision"],
-            accepted_format=validated_data.get("accepted_format")
+            accepted_format=validated_data.get("accepted_format"),
+            reason=validated_data["reason"]
         )
 
     
