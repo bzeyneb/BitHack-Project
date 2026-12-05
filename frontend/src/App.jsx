@@ -46,6 +46,7 @@ import PresidentDashboard from './modules/m3/pages/president/PresidentDashboard'
 
 // Module M4
 import Inscription from './Module/M4/Inscription'
+import MonInscription from './Module/M4/MonInscription'
 
 // Module M7 : tableaux de bord
 import DashboardsPage from './modules/dashboards/DashboardsPage'
@@ -405,6 +406,11 @@ export default function App() {
             <Route
               path="inscription"
               element={<Inscription />}
+            />
+            
+            <Route
+              path="mon-inscription/:reference?"
+              element={<MonInscription />}
             />
 
             <Route

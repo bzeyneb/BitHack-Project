@@ -250,6 +250,10 @@ function Inscription() {
         </button>
       )}
       {attente && <p role="status">{attente}</p>}
+
+      <p style={{ textAlign: 'center' }}>
+        Déjà inscrit ? <Link to="/mon-inscription">Retrouver mon inscription</Link>
+      </p>
     </form>
   )
 }

@@ -93,3 +93,21 @@
   font-weight: 600;
 }
 .inscription a:not(.lien-recu) { color: #2563eb; font-weight: 600; text-decoration: none; }
+
+
+/* Boutons secondaires de « Mon inscription » */
+.inscription .btn-secondaire {
+  background: #fff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  box-shadow: none;
+}
+.inscription .btn-secondaire:hover { background: #eff6ff; }
+.inscription .btn-danger {
+  background: #fff;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+  box-shadow: none;
+}
+.inscription .btn-danger:hover { background: #fef2f2; }
+.inscription .btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }

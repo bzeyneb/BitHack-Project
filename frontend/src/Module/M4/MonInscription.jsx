@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import './Inscription.css'
+
+const API = import.meta.env.VITE_API_BASE_URL || '/api'
+
+const STATUTS = {
+  PAID: ['paye', 'Payé'],
+  PENDING: ['attente', 'En attente de paiement'],
+  FAILED: ['echec', 'Paiement non abouti'],
+}
+
+const formaterDate = (iso) =>
+  iso ? new Date(iso).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : ''
+
+function MonInscription() {
+  const { reference } = useParams()
+  const navigate = useNavigate()
+  const [saisie, setSaisie] = useState('')
+  const [data, setData] = useState(null)
+  const [erreur, setErreur] = useState(null)
+  const [confirmer, setConfirmer] = useState(false)
+  const [occupe, setOccupe] = useState(false)
+
+  const charger = useCallback(() => {
+    if (!reference) return
+    fetch(`${API}/payments/registrations/${reference}/status/`)
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error || 'Inscription introuvable')
+        setData(d)
+        setErreur(null)
+      })
+      .catch((e) => {
+        setData(null)
+        setErreur(e.message)
+      })
+  }, [reference])
+
+  useEffect(() => {
+    charger()
+  }, [charger])
+
+  const chercher = (e) => {
+    e.preventDefault()
+    const code = saisie.trim()
+    if (code) navigate(`/mon-inscription/${code}`)
+  }
+
+  const payer = async () => {
+    setErreur(null)
+    try {
+      const r = await fetch(`${API}/payments/registrations/${reference}/checkout/`, {
+        method: 'POST',
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Passerelle indisponible')
+      window.location.assign(d.payment_url)
+    } catch (e) {
+      setErreur(e.message)
+    }
+  }
+
+  const annuler = async () => {
+    setErreur(null)
+    setOccupe(true)
+    try {
+      const r = await fetch(`${API}/payments/registrations/${reference}/cancel/`, {
+        method: 'POST',
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || "Annulation impossible")
+      setConfirmer(false)
+      charger()
+    } catch (e) {
+      setErreur(e.message)
+    } finally {
+      setOccupe(false)
+    }
+  }
+
+  if (!reference) {
+    return (
+      <form className="inscription" onSubmit={chercher}>
+        <h2>Retrouver mon inscription</h2>
+        <p>Saisissez la référence reçue après votre inscription.</p>
+        <label htmlFor="reference">Référence</label>
+        <input
+          id="reference"
+          required
+          placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+          value={saisie}
+          onChange={(e) => setSaisie(e.target.value)}
+        />
+        <button type="submit">Retrouver mon inscription</button>
+      </form>
+    )
+  }
+
+  if (!data) {
+    return (
+      <div className="inscription">
+        <h2>Mon inscription</h2>
+        {erreur ? <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p> : <p>Chargement…</p>}
+      </div>
+    )
+  }
+
+  const base = `${API}/payments/registrations/${data.reference}`
+  const [classe, libelle] = data.cancelled
+    ? ['echec', 'Inscription annulée']
+    : STATUTS[data.payment_status] || ['attente', data.payment_status]
+
+  return (
+    <div className="inscription">
+      <h2>Mon inscription</h2>
+      <p>
+        <strong>{data.full_name}</strong>
+        <br />
+        {data.event}
+        <br />
+        {data.category} · {data.mode === 'ONLINE' ? 'en ligne' : 'en présentiel'} · {data.amount} DA
+      </p>
+      <p><span className={`statut ${classe}`}>{libelle}</span></p>
+      <p className="reference">Référence : {data.reference}</p>
+
+      {data.cancelled && (
+        <>
+          <p>Annulée le {formaterDate(data.cancelled_at)}.</p>
+          {data.refund_amount && (
+            <p>
+              Remboursement de {data.refund_amount} DA : il sera effectué par l'organisation.
+            </p>
+          )}
+        </>
+      )}
+
+      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+
+      {!data.cancelled && data.payment_status === 'PAID' && (
+        <>
+          <a className="lien-recu" href={`${base}/receipt/`} target="_blank" rel="noreferrer">
+            Télécharger le reçu (PDF)
+          </a>
+          <a className="lien-recu" href={`${base}/badge/`} target="_blank" rel="noreferrer">
+            Télécharger le badge (PDF)
+          </a>
+          {data.join_url && (
+            <a className="lien-recu" href={data.join_url} target="_blank" rel="noreferrer">
+              Rejoindre l'événement
+            </a>
+          )}
+        </>
+      )}
+
+      {!data.cancelled && data.payment_status !== 'PAID' && (
+        <p>
+          <button type="button" onClick={payer}>
+            Payer {data.amount} DA par carte CIB (SATIM simulée)
+          </button>
+        </p>
+      )}
+
+      {!data.cancelled && (
+        <>
+          {!data.can_cancel && <p>{data.cancel_blocked_reason}</p>}
+          {data.can_cancel && !confirmer && (
+            <p>
+              <button type="button" className="btn-danger" onClick={() => setConfirmer(true)}>
+                Annuler mon inscription
+              </button>
+            </p>
+          )}
+          {data.can_cancel && confirmer && (
+            <div role="alertdialog" aria-label="Confirmer l'annulation">
+              <p>
+                Confirmer l'annulation ?
+                {data.payment_status === 'PAID' &&
+                  ` Un remboursement de ${data.amount} DA vous sera versé par l'organisation.`}
+              </p>
+              <button type="button" className="btn-danger" disabled={occupe} onClick={annuler}>
+                {occupe ? 'Annulation…' : "Oui, annuler l'inscription"}
+              </button>
+              <button
+                type="button"
+                className="btn-secondaire"
+                style={{ marginTop: 8 }}
+                onClick={() => setConfirmer(false)}
+              >
+                Non, garder mon inscription
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export default MonInscription
