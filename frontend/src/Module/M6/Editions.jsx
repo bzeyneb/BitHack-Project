@@ -103,6 +103,7 @@ const GROUPES = [
   ['EVALUATOR', 'Évaluateurs'],
   ['ORGANIZER', "Comité d'organisation"],
   ['VOLUNTEER', 'Bénévoles'],
+  ['PRESENTER', 'Communications'],
 ]
 
 function Editions() {

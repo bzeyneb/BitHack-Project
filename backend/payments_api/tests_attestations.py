@@ -26,7 +26,8 @@ def texte_pdf(reponse):
 class AttestationsTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.organisateur = User.objects.create_user("organisateur", password=MDP)
+        self.organisateur = User.objects.create_user(
+            "organisateur", password=MDP)
         self.organisateur.groups.add(Group.objects.get_or_create(name="A2")[0])
         self.autre = User.objects.create_user("autre_org", password=MDP)
         self.autre.groups.add(Group.objects.get_or_create(name="A2")[0])
@@ -43,7 +44,8 @@ class AttestationsTests(TestCase):
             institution=self.institution, start_date=maintenant,
             end_date=maintenant + timedelta(days=1),
         )
-        self.theme = Theme.objects.create(event=self.evenement, name="Sécurité")
+        self.theme = Theme.objects.create(
+            event=self.evenement, name="Sécurité")
 
     def evaluateur(self, username, statuts):
         user = User.objects.create_user(
@@ -71,11 +73,14 @@ class AttestationsTests(TestCase):
 
     # --- acces ---------------------------------------------------
     def test_acces_anonyme_et_non_organisateur_refuses(self):
-        self.assertEqual(self.client.get(self.url("attestations/")).status_code, 401)
+        self.assertEqual(self.client.get(
+            self.url("attestations/")).status_code, 401)
         self.client.force_login(self.etudiant)
-        self.assertEqual(self.client.get(self.url("attestations/")).status_code, 403)
+        self.assertEqual(self.client.get(
+            self.url("attestations/")).status_code, 403)
         self.client.force_login(self.autre)
-        self.assertEqual(self.client.get(self.url("attestations/")).status_code, 403)
+        self.assertEqual(self.client.get(
+            self.url("attestations/")).status_code, 403)
 
     # --- eligibilite ---------------------------------------------
     def test_evaluateur_eligible_seulement_si_tout_rendu(self):
@@ -99,7 +104,8 @@ class AttestationsTests(TestCase):
             role=OrganizationMember.Role.VOLUNTEER,
         )
         self.client.force_login(self.organisateur)
-        items = self.client.get(self.url("attestations/")).json()["attestations"]
+        items = self.client.get(
+            self.url("attestations/")).json()["attestations"]
         types = {a["name"]: a["kind"] for a in items}
         self.assertEqual(types["Sofia Logistique"], "ORGANIZER")
         self.assertEqual(types["Yanis Benevole"], "VOLUNTEER")
@@ -108,7 +114,8 @@ class AttestationsTests(TestCase):
     def test_pdf_evaluateur_et_verification_publique(self):
         membre = self.evaluateur("alice", ["COMPLETED", "COMPLETED"])
         self.client.force_login(self.organisateur)
-        r = self.client.get(self.url(f"attestations/EVALUATOR/{membre.pk}.pdf"))
+        r = self.client.get(
+            self.url(f"attestations/EVALUATOR/{membre.pk}.pdf"))
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r["Content-Type"], "application/pdf")
         texte = texte_pdf(r)
@@ -135,7 +142,8 @@ class AttestationsTests(TestCase):
         r1 = self.client.get(chemin)
         self.assertIn("ATTESTATION DE BÉNÉVOLAT", texte_pdf(r1))
         self.client.get(chemin)
-        self.assertEqual(Attestation.objects.count(), 1)  # meme code a chaque telechargement
+        # meme code a chaque telechargement
+        self.assertEqual(Attestation.objects.count(), 1)
 
     def test_pdf_comite_organisation(self):
         m = OrganizationMember.objects.create(
@@ -160,7 +168,8 @@ class AttestationsTests(TestCase):
     def test_personne_non_eligible_ou_inconnue(self):
         incomplet = self.evaluateur("bob", ["COMPLETED", "IN_PROGRESS"])
         self.client.force_login(self.organisateur)
-        r = self.client.get(self.url(f"attestations/EVALUATOR/{incomplet.pk}.pdf"))
+        r = self.client.get(
+            self.url(f"attestations/EVALUATOR/{incomplet.pk}.pdf"))
         self.assertEqual(r.status_code, 404)
         self.assertEqual(Attestation.objects.count(), 0)
         r = self.client.get(self.url("attestations/VOLUNTEER/9999.pdf"))
@@ -194,11 +203,68 @@ class AttestationsTests(TestCase):
         att.save()
         self.assertEqual(self.client.get(chemin).status_code, 403)
         self.client.logout()
-        d = self.client.get(f"/api/payments/attestations/{att.code}/verify/").json()
+        d = self.client.get(
+            f"/api/payments/attestations/{att.code}/verify/").json()
         self.assertFalse(d["valid"])
 
     def test_verification_code_inconnu(self):
         import uuid
-        r = self.client.get(f"/api/payments/attestations/{uuid.uuid4()}/verify/")
+        r = self.client.get(
+            f"/api/payments/attestations/{uuid.uuid4()}/verify/")
         self.assertEqual(r.status_code, 404)
         self.assertFalse(r.json()["valid"])
+
+    def test_attestation_de_communication(self):
+        from documents.models import Attendance
+        from registrations.models import Registration, RegistrationCategory
+        from submissions.models import SubmissionAuthor
+
+        categorie = RegistrationCategory.objects.create(
+            event=self.evenement, name="PRESENTER", price=5000
+        )
+        soumission = Submission.objects.create(
+            event=self.evenement, theme=self.theme, submitted_by=self.organisateur,
+            title="Chiffrement léger pour objets connectés", abstract="r", keywords="k",
+            original_file="submissions/original/t.pdf",
+            anonymous_file="submissions/anonymous/t.pdf",
+            decision="ACCEPTED", decided_by=self.organisateur, decided_at=timezone.now(),
+        )
+        auteur = SubmissionAuthor.objects.create(
+            submission=soumission, full_name="Amina Benali", email="amina@test.dz",
+            institution=self.institution, author_order=1,
+        )
+        reg = Registration.objects.create(
+            event=self.evenement, full_name="Amina Benali", email="amina@test.dz",
+            category=categorie, amount=5000,
+            payment_status=Registration.PaymentStatus.PAID,
+        )
+        self.client.force_login(self.organisateur)
+
+        # inscrite et payée, mais pas encore pointée : pas d'attestation
+        liste = self.client.get(
+            self.url("attestations/")).json()["attestations"]
+        self.assertEqual([a for a in liste if a["kind"] == "PRESENTER"], [])
+
+        # pointée présente : l'attestation est proposée
+        Attendance.objects.create(
+            registration=reg, checked_by=self.organisateur)
+        liste = self.client.get(
+            self.url("attestations/")).json()["attestations"]
+        communicants = [a for a in liste if a["kind"] == "PRESENTER"]
+        self.assertEqual(len(communicants), 1)
+        self.assertEqual(communicants[0]["name"], "Amina Benali")
+
+        r = self.client.get(
+            self.url(f"attestations/PRESENTER/{auteur.pk}.pdf"))
+        self.assertEqual(r.status_code, 200)
+        texte = texte_pdf(r)
+        self.assertIn("ATTESTATION DE COMMUNICATION", texte)
+        self.assertIn("Amina Benali", texte)
+        self.assertIn("Chiffrement léger", texte)
+
+        self.client.logout()
+        att = Attestation.objects.get(kind="PRESENTER")
+        d = self.client.get(
+            f"/api/payments/attestations/{att.code}/verify/").json()
+        self.assertTrue(d["valid"])
+        self.assertEqual(d["kind"], "PRESENTER")

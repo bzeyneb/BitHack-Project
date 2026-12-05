@@ -92,6 +92,7 @@ class Attestation(models.Model):
         EVALUATOR = "EVALUATOR", "Évaluateur"
         ORGANIZER = "ORGANIZER", "Comité d'organisation"
         VOLUNTEER = "VOLUNTEER", "Bénévolat"
+        PRESENTER = "PRESENTER", "Communication"
 
     code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     event = models.ForeignKey(

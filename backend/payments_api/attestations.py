@@ -18,10 +18,12 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from documents.models import Attendance
 from events.models import CommitteeMember
+from registrations.models import Registration
 from submissions.models import ReviewAssignment
 
-from .editions import _acces_edition
+from .editions import _acces_edition, _communications_retenues
 from .models import Attestation, OrganizationMember
 from .views import limiter
 
@@ -32,6 +34,7 @@ TITRES = {
     Attestation.Kind.EVALUATOR: "ATTESTATION D'ÉVALUATION",
     Attestation.Kind.ORGANIZER: "ATTESTATION DE MEMBRE DU COMITÉ D'ORGANISATION",
     Attestation.Kind.VOLUNTEER: "ATTESTATION DE BÉNÉVOLAT",
+    Attestation.Kind.PRESENTER: "ATTESTATION DE COMMUNICATION",
 }
 
 
@@ -86,8 +89,39 @@ def _membres_organisation(event_id):
     return resultats
 
 
+def _communicants(event_id):
+    """Auteurs d'une communication acceptee, inscrits, ayant paye et pointes presents."""
+    pointes = Attendance.objects.filter(registration__event_id=event_id).values_list(
+        "registration_id", flat=True
+    )
+    presents = {
+        e.lower()
+        for e in Registration.objects.filter(
+            pk__in=pointes, payment_status=Registration.PaymentStatus.PAID
+        ).values_list("email", flat=True)
+    }
+    resultats = []
+    for soumission, auteurs in _communications_retenues(event_id):
+        for a in auteurs:
+            if a.email.lower() in presents:
+                resultats.append(
+                    {
+                        "kind": Attestation.Kind.PRESENTER,
+                        "ref_id": a.pk,
+                        "name": a.full_name,
+                        "role": soumission.title[:100],
+                        "detail": soumission.title,
+                    }
+                )
+    return resultats
+
+
 def _eligibles(event_id):
-    return _evaluateurs_eligibles(event_id) + _membres_organisation(event_id)
+    return (
+        _evaluateurs_eligibles(event_id)
+        + _membres_organisation(event_id)
+        + _communicants(event_id)
+    )
 
 
 # ---------------------------------------------------------------
@@ -164,12 +198,15 @@ def _dessiner(attestation, personne, evenement):
 
     c.setFillColor(BLEU)
     c.setFont("Helvetica", 14)
+    y_evenement = H - 330
     if kind == Attestation.Kind.EVALUATOR:
         nb = personne.get("evaluations", 0)
         phrase = (
             f"a rendu {nb} évaluation{'s' if nb > 1 else ''} en qualité d'évaluateur "
             "du comité scientifique de"
         )
+    elif kind == Attestation.Kind.PRESENTER:
+        phrase = "a présenté la communication"
     elif kind == Attestation.Kind.VOLUNTEER:
         phrase = "a participé en qualité de bénévole à l'organisation de"
     else:
@@ -178,9 +215,19 @@ def _dessiner(attestation, personne, evenement):
         )
     c.drawCentredString(W / 2, H - 290, phrase)
 
+    if kind == Attestation.Kind.PRESENTER:
+        c.setFillColor(MARINE)
+        c.setFont("Helvetica-Bold", 15)
+        c.drawCentredString(
+            W / 2, H - 316, f"« {attestation.role_label[:85]} »")
+        c.setFillColor(BLEU)
+        c.setFont("Helvetica", 14)
+        c.drawCentredString(W / 2, H - 342, "lors de")
+        y_evenement = H - 380
+
     c.setFillColor(MARINE)
     c.setFont("Helvetica-Bold", 22)
-    c.drawCentredString(W / 2, H - 330, evenement.title[:50])
+    c.drawCentredString(W / 2, y_evenement, evenement.title[:50])
 
     c.setFillColor(BLEU)
     c.setFont("Helvetica", 11)
@@ -206,7 +253,8 @@ def attestation_pdf(request, event_id, kind, ref_id):
         return erreur
 
     personne = next(
-        (p for p in _eligibles(event_id) if p["kind"] == kind and p["ref_id"] == ref_id),
+        (p for p in _eligibles(event_id)
+         if p["kind"] == kind and p["ref_id"] == ref_id),
         None,
     )
     if personne is None:
@@ -219,7 +267,8 @@ def attestation_pdf(request, event_id, kind, ref_id):
         event=evenement,
         kind=kind,
         ref_id=ref_id,
-        defaults={"holder_name": personne["name"], "role_label": personne["role"]},
+        defaults={"holder_name": personne["name"],
+                  "role_label": personne["role"]},
     )
     if attestation.is_revoked:
         return JsonResponse({"error": "Attestation revoquee"}, status=403)
