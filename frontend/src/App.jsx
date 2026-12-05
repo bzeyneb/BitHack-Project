@@ -50,6 +50,7 @@ import MonInscription from './Module/M4/MonInscription'
 
 // Module M7 : tableaux de bord
 import DashboardsPage from './modules/dashboards/DashboardsPage'
+import Archivage from './Module/M6/Archivage'
 
 // Module M5 : notifications
 import NotificationsPage from './modules/notifications/NotificationsPage'
@@ -407,7 +408,7 @@ export default function App() {
               path="inscription"
               element={<Inscription />}
             />
-            
+
             <Route
               path="mon-inscription/:reference?"
               element={<MonInscription />}
@@ -429,6 +430,15 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['A2', 'N1', 'N2', 'N3', 'N4']}>
                   <DashboardsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="archivage/:id"
+              element={
+                <ProtectedRoute allowedRoles={['A2', 'N1', 'N4']}>
+                  <Archivage />
                 </ProtectedRoute>
               }
             />

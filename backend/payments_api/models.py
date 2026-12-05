@@ -50,8 +50,34 @@ class Cancellation(models.Model):
     )
     cancelled_at = models.DateTimeField(auto_now_add=True)
     was_paid = models.BooleanField(default=False)
-    refund_amount = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0)
+    refund_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     def __str__(self):
         return f"Annulation de {self.registration}"
+
+
+class ArchiveDeposit(models.Model):
+    """Depot simule des actes : archivage BIB puis indexation ASJP."""
+
+    class Target(models.TextChoices):
+        BIB = "BIB", "Archivage BIB"
+        ASJP = "ASJP", "Indexation ASJP"
+
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.CASCADE, related_name="archive_deposits")
+    target = models.CharField(max_length=4, choices=Target.choices)
+    reference = models.CharField(max_length=60)
+    doi = models.CharField(max_length=120, blank=True)
+    checksum = models.CharField(max_length=64)
+    items = models.PositiveIntegerField(default=0)
+    deposited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+")
+    deposited_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["event", "target"], name="unique_depot_par_cible")]
+
+    def __str__(self):
+        return f"{self.get_target_display()} - {self.reference}"
