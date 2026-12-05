@@ -3512,3 +3512,28 @@
 .m1-document-info { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .m1-document-info span { font-size: 0.85rem; color: #64748b; }
 .m1-remove-document { display: inline-flex; padding: 9px; border: 1px solid #fecaca; border-radius: 9px; background: #fff5f5; color: #b91c1c; cursor: pointer; }
+
+/* Actualiser */
+.m1-refresh-btn { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 11px 20px; border: 1px solid #c7d2fe; border-radius: 10px; background: #ffffff; color: #4338ca; font: inherit; font-weight: 600; cursor: pointer; }
+.m1-refresh-btn:hover { background: #eef2ff; border-color: #6366f1; }
+.m1-refresh-btn:disabled { opacity: 0.6; cursor: wait; }
+
+/* Historique des validations */
+.m1-history-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.m1-history-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.m1-history-select { min-width: 240px; max-width: 100%; padding: 11px 14px; border: 1px solid #cfd8e6; border-radius: 10px; background: #f8fafc; color: #0f172a; font: inherit; cursor: pointer; }
+.m1-history-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 22px; }
+.m1-history-summary h3 { margin: 0; }
+.m1-history-badge { padding: 6px 14px; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 0.85rem; font-weight: 600; }
+.m1-history-list { list-style: none; margin: 20px 0; padding: 0; }
+.m1-history-list li { position: relative; padding: 0 0 20px 32px; }
+.m1-history-list li::before { content: ""; position: absolute; left: 0; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #6366f1; box-shadow: 0 0 0 4px #e0e7ff; }
+.m1-history-list li::after { content: ""; position: absolute; left: 5px; top: 22px; bottom: 2px; width: 2px; background: #e2e8f0; }
+.m1-history-list li:last-child::after { display: none; }
+.m1-history-list li.is-ok::before { background: #16a34a; box-shadow: 0 0 0 4px #dcfce7; }
+.m1-history-list li.is-ko::before { background: #dc2626; box-shadow: 0 0 0 4px #fee2e2; }
+.m1-history-list time { display: block; color: #64748b; font-size: 0.85rem; }
+.m1-history-list p { margin: 6px 0 0; color: #475569; }
+.m1-history-next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 0; padding: 14px 18px; border-radius: 10px; background: #151e42; color: #ffffff; }
+.m1-history .m1-history-next span { color: #c7d2fe; }
+.m1-history .m1-history-next strong { color: #ffffff; }
