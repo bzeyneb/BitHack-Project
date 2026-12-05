@@ -152,6 +152,20 @@ OPERATIONS = {
     "POST /api/payments/satim/{token}/": op(Y, "Valider la carte de test", PUBLIC, fields(card="string"), media="application/x-www-form-urlencoded", codes=(200, 404), note="4000000000000002 est refusée, tout autre numéro à 16 chiffres est accepté. Aucune donnée de carte n'est enregistrée."),
     "POST /api/payments/webhook/": op(Y, "Webhook signé et idempotent", PUBLIC, fields(order="string", reference="string", status=["SUCCESS", "FAILED"], signature="string"), codes=(200, 400, 403, 404), note="`signature` : HMAC SHA-256 de `order|reference|status`. Une commande n'est appliquée qu'une fois (`duplicate: true` ensuite)."),
     "POST /api/payments/registrations/{reference}/pay/": op(Y, "Simulation directe (développement)", PUBLIC, fields(outcome_opt=["success", "fail"]), codes=(200, 400, 404, 409)),
+    "GET /api/payments/registrations/{reference}/status/": op("M4 Inscriptions", "Statut de l'inscription (bonus)", PUBLIC, codes=(200, 404), note="Paiement, annulation, remboursement, possibilité d'annuler."),
+    "POST /api/payments/registrations/{reference}/cancel/": op("M4 Inscriptions", "Annuler l'inscription, remboursement simulé (bonus)", PUBLIC, codes=(200, 404, 409), note="Refusée si déjà annulée, pointé ou événement commencé. Libère la place et l'hébergement."),
+    "GET /api/payments/registrations/{reference}/lodging/": op("M4 Inscriptions", "Hébergements et réservation (bonus)", PUBLIC, codes=(200, 404)),
+    "POST /api/payments/registrations/{reference}/lodging/": op("M4 Inscriptions", "Réserver ou changer d'hébergement (bonus)", PUBLIC, fields(lodging_id="integer"), codes=(200, 400, 403, 404, 409), note="Payé et en présentiel ; 409 si le quota est atteint."),
+    "DELETE /api/payments/registrations/{reference}/lodging/": op("M4 Inscriptions", "Libérer l'hébergement (bonus)", PUBLIC, codes=(200, 404)),
+    "GET /api/payments/events/{event_id}/hebergements/": op("M6 Éditions", "Hébergements et occupation (organisateur)", codes=(200, 403, 404)),
+    "POST /api/payments/events/{event_id}/hebergements/": op("M6 Éditions", "Créer un hébergement (organisateur)", body=fields(name="string", places="integer", description_opt="string"), codes=(201, 400, 403, 404)),
+    "DELETE /api/payments/events/{event_id}/hebergements/{pk}/": op("M6 Éditions", "Supprimer un hébergement sans réservation", codes=(204, 403, 404, 409)),
+    "GET /api/payments/events/{event_id}/hebergements.csv": op("M6 Éditions", "Liste des hébergés CSV", codes=(200, 403, 404)),
+    "GET /api/payments/events/{event_id}/livre-actes.pdf": op("M6 Éditions", "Livre d'actes PDF (bonus)", codes=(200, 400, 403, 404), note=PDF),
+    "GET /api/payments/events/{event_id}/rapport-final.pdf": op("M6 Éditions", "Rapport final PDF : bilans participatif, financier, scientifique (bonus)", codes=(200, 403, 404), note=PDF),
+    "GET /api/payments/events/{event_id}/archive.zip": op("M6 Éditions", "Archive ZIP avec empreintes sha256 (bonus)", codes=(200, 403, 404)),
+    "GET /api/payments/events/{event_id}/depots/": op("M6 Éditions", "Dépôts BIB et ASJP effectués (bonus)", codes=(200, 403, 404)),
+    "POST /api/payments/events/{event_id}/depots/": op("M6 Éditions", "Déposer les actes : BIB puis ASJP, simulé (bonus)", body=fields(target=["BIB", "ASJP"]), codes=(200, 201, 400, 403, 404, 409), note="Idempotent ; l'ASJP exige un dépôt BIB préalable."),
     "GET /api/payments/registrations/{reference}/receipt/": op("M4 Inscriptions", "Reçu PDF", PUBLIC, codes=(200, 404), note=PDF),
     "GET /api/payments/registrations/{reference}/badge/": op("M4 Inscriptions", "Badge PDF avec QR", PUBLIC, codes=(200, 403, 404), note=PDF),
     "GET /api/payments/registrations/{reference}/verify/": op("M4 Inscriptions", "Vérifier une inscription", PUBLIC, codes=(200, 404)),
@@ -187,6 +201,7 @@ PLAIN = {
     "categories": "get", "register": "post", "availability": "get",
     "pay": "post", "receipt": "get", "join_waitlist": "post", "visa_letter": "get", "verify": "get", "badge": "get",
     "certificate": "get", "verify_certificate": "get",
+    "status": "get", "cancel": "post", "hebergement": "get post delete",
 }
 METHODS = ("get", "post", "put", "patch", "delete")
 

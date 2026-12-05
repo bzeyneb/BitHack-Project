@@ -243,6 +243,37 @@ erDiagram
     DateTimeField created_at
     DateTimeField confirmed_at
   }
+  Cancellation {
+    BigAutoField id
+    OneToOneField registration
+    DateTimeField cancelled_at
+    BooleanField was_paid
+    DecimalField refund_amount
+  }
+  Lodging {
+    BigAutoField id
+    ForeignKey event
+    CharField name
+    CharField description
+    PositiveIntegerField places
+  }
+  LodgingBooking {
+    BigAutoField id
+    OneToOneField registration
+    ForeignKey lodging
+    DateTimeField created_at
+  }
+  ArchiveDeposit {
+    BigAutoField id
+    ForeignKey event
+    CharField target
+    CharField reference
+    CharField doi
+    CharField checksum
+    PositiveIntegerField items
+    ForeignKey deposited_by
+    DateTimeField deposited_at
+  }
   EventATS {
     BigAutoField id
     ForeignKey event
@@ -335,6 +366,11 @@ erDiagram
   Registration ||--o| ScientificGuest : registration
   Event ||--o{ RegistrationCategory : event
   Event ||--o{ Registration : event
+  Registration ||--o| Cancellation : registration
+  Event ||--o{ Lodging : event
+  Lodging ||--o{ LodgingBooking : lodging
+  Registration ||--o| LodgingBooking : registration
+  Event ||--o{ ArchiveDeposit : event
   User ||--o{ Registration : user
   Institution ||--o{ Registration : institution
   RegistrationCategory ||--o{ Registration : category

@@ -205,16 +205,12 @@ def gateway(request, token):
             )
     base = f"/api/payments/registrations/{registration.reference}"
     if registration.payment_status == Registration.PaymentStatus.PAID:
-        online = ""
-        if registration.attendance_mode == Registration.AttendanceMode.ONLINE:
-            online = f"<a class='b' href='{escape(join_url(registration))}'>Mon lien de connexion</a>"
+        mon = f"/mon-inscription/{registration.reference}"
         return page(
             "<h1>Paiement accepté</h1>" + summary
-            + f"<a class='b' href='{base}/receipt/'>Reçu PDF</a>"
-            + f"<a class='b sec' href='{base}/badge/'>Badge PDF</a>"
-            + f"<a class='b sec' href='{base}/visa-letter/'>Lettre d'invitation (visa)</a>"
-            + online
-            + f"<a class='b sec' href='/mon-inscription/{registration.reference}'>Mon inscription</a>"
+            + "<p>Votre reçu, votre badge et vos autres documents sont sur la page "
+            "de votre inscription.</p>"
+            + f"<a class='b' href='{mon}'>Voir mon inscription et mes documents</a>"
         )
     if request.method == "POST" and not error:
         return page(

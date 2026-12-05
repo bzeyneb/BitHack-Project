@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import './Inscription.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api'
@@ -153,6 +153,9 @@ function MonInscription() {
           onChange={(e) => setSaisie(e.target.value)}
         />
         <button type="submit">Retrouver mon inscription</button>
+        <p style={{ marginTop: 16 }}>
+          <Link to="/">← Retour à l'accueil</Link>
+        </p>
       </form>
     )
   }
@@ -204,6 +207,9 @@ function MonInscription() {
           </a>
           <a className="lien-recu" href={`${base}/badge/`} target="_blank" rel="noreferrer">
             Télécharger le badge (PDF)
+          </a>
+          <a className="lien-recu" href={`${base}/visa-letter/`} target="_blank" rel="noreferrer">
+            Lettre d'invitation pour visa (PDF)
           </a>
           {data.join_url && (
             <a className="lien-recu" href={data.join_url} target="_blank" rel="noreferrer">
@@ -257,6 +263,9 @@ function MonInscription() {
           )}
         </>
       )}
+      <p style={{ marginTop: 16 }}>
+        <Link to="/">← Retour à l'accueil</Link>
+      </p>
     </div>
   )
 }
