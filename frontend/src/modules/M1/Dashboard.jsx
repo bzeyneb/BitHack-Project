@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef } from "react";
 
 import {
@@ -6,9 +5,10 @@ import {
   formatEvent,
   createEvent,
   updateEvent,
+  deleteEvent,
   submitEvent,
-  prepareEventData,
-} from "./api.js";
+  prepareEventData
+} from "./api";
 
 import Sidebar from "./Sidebar";
 import Header from "./Header";
@@ -17,33 +17,46 @@ import EventList from "./EventList";
 import ValidationTimeline from "./ValidationTimeline";
 import CreateEvent from "./CreateEvent";
 import ScientificCommittee from "./ScientificCommittee";
+import Agenda from "./Agenda";
 
 import "./M1.css";
 
 function Dashboard({ user }) {
+
   const [page, setPage] = useState("home");
+
   const [events, setEvents] = useState([]);
 
   const [loading, setLoading] = useState(true);
+
   const [loadError, setLoadError] = useState(false);
+
   const [saving, setSaving] = useState(false);
+
+  const [deletingId, setDeletingId] = useState(null);
+
   const [error, setError] = useState("");
 
-  const [selectedEventId, setSelectedEventId] =
-    useState(null);
+  const [success, setSuccess] = useState("");
 
-  const [editingEvent, setEditingEvent] =
-    useState(null);
+  const [selectedEventId, setSelectedEventId] = useState(null);
+
+  const [editingEvent, setEditingEvent] = useState(null);
 
   const savingRef = useRef(false);
+  const [initialStep, setInitialStep] = useState(0);
 
-  // RECUPERER LES MANIFESTATIONS
+  // ==========================================
+  // CHARGER LES MANIFESTATIONS
+  // ==========================================
 
   async function loadEvents() {
+
+    setLoading(true);
+    setLoadError(false);
+    setError("");
+
     try {
-      setLoading(true);
-      setLoadError(false);
-      setError("");
 
       const data = await getEvents();
 
@@ -51,54 +64,59 @@ function Dashboard({ user }) {
 
       setEvents(formattedEvents);
 
-      setSelectedEventId(previousId => {
-        const exists = formattedEvents.some(
-          event => event.id === previousId
-        );
-
-        return exists
-          ? previousId
-          : formattedEvents[0]?.id ?? null;
-      });
+      setSelectedEventId(previous =>
+        formattedEvents.some(event => event.id === previous)
+          ? previous
+          : formattedEvents[0]?.id ?? null
+      );
 
     } catch (err) {
-      console.error(err);
 
       setLoadError(true);
 
       setError(
-        "Impossible de récupérer les manifestations : "
-        + err.message
+        err.message ||
+        "Impossible de charger les manifestations."
       );
 
     } finally {
+
       setLoading(false);
     }
   }
 
   useEffect(() => {
+
     loadEvents();
+
   }, []);
 
+  // ==========================================
   // NAVIGATION
+  // ==========================================
 
-  function navigate(newPage) {
+  function navigate(nextPage) {
+
     if (savingRef.current) return;
 
+    setError("");
+    setSuccess("");
     setEditingEvent(null);
-    setPage(newPage);
+    setInitialStep(0);
+    setPage(nextPage);
   }
 
+  // ==========================================
   // ACTUALISER UNE MANIFESTATION
+  // ==========================================
 
-  function refreshEvent(event) {
-    const formatted = formatEvent(event);
+  function refreshEvent(rawEvent) {
+
+    const formatted = formatEvent(rawEvent);
 
     setEvents(previous => [
       formatted,
-      ...previous.filter(
-        item => item.id !== formatted.id
-      ),
+      ...previous.filter(event => event.id !== formatted.id)
     ]);
 
     setSelectedEventId(formatted.id);
@@ -106,188 +124,263 @@ function Dashboard({ user }) {
     return formatted;
   }
 
-  // CREATION ET SOUMISSION
+  // ==========================================
+  // DEBUT D'UNE OPERATION
+  // ==========================================
 
-  async function addEvent(newEvent) {
+  function beginOperation() {
+
     if (savingRef.current) return false;
 
-    let createdEvent = null;
+    savingRef.current = true;
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    return true;
+  }
+
+  // ==========================================
+  // FIN D'UNE OPERATION
+  // ==========================================
+
+  function endOperation() {
+
+    savingRef.current = false;
+
+    setSaving(false);
+  }
+
+  // ==========================================
+  // CREER ET SOUMETTRE UNE MANIFESTATION
+  // ==========================================
+
+  async function addEvent(event) {
+    // Une nouvelle manifestation doit d'abord devenir un brouillon.
+    return saveDraft(event);
+  }
+
+  // ==========================================
+  // SAUVEGARDER UN BROUILLON
+  // ==========================================
+
+  async function saveDraft(event) {
+
+    if (!beginOperation()) return false;
 
     try {
-      savingRef.current = true;
-      setSaving(true);
-      setError("");
 
-      if (newEvent.documents?.length > 0) {
-        throw new Error(
-          "Le stockage des documents PDF et Word n'est pas encore connecté."
-        );
+      const data = prepareEventData(event);
+
+      let response;
+
+      if (event.id) {
+
+        response = await updateEvent(event.id, data);
+
+      } else {
+
+        response = await createEvent(data);
       }
 
-      const data = prepareEventData(newEvent);
-
-      createdEvent = await createEvent(data);
-
-      refreshEvent(createdEvent);
-
-      const response = await submitEvent(
-        createdEvent.id
-      );
-
-      refreshEvent(response.event);
-
-      setEditingEvent(null);
-      setPage("events");
-
-      localStorage.removeItem("m1-draft");
+      const formatted = refreshEvent(response);
+      setInitialStep(3);
+      setEditingEvent(formatted);
+      setPage("create");
+      setSuccess("Brouillon enregistré. Vous pouvez ajouter vos documents.");
 
       return true;
 
     } catch (err) {
-      console.error(err);
 
-      if (createdEvent) {
-        setEditingEvent(
-          formatEvent(createdEvent)
-        );
-
-        setError(
-          "Le brouillon est enregistré. "
-          + "La soumission a échoué : "
-          + err.message
-        );
-
-      } else {
-        setError(err.message);
-      }
+      setError(
+        err.message ||
+        "Impossible d'enregistrer le brouillon."
+      );
 
       return false;
 
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+
+      endOperation();
     }
   }
 
-  // ENREGISTRER UN BROUILLON
+  // ==========================================
+  // OUVRIR UN BROUILLON POUR MODIFICATION
+  // ==========================================
 
-  async function saveDraft(event) {
-    if (savingRef.current) return false;
+  function editEvent(event) {
+
+    if (savingRef.current) return;
+
+    if (event.rawStatus !== "DRAFT") {
+
+      setError(
+        "Cette manifestation ne peut pas être modifiée."
+      );
+
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+
+    setInitialStep(0);
+    setEditingEvent(event);
+
+    setPage("create");
+  }
+
+  // ==========================================
+  // MODIFIER ET SOUMETTRE A NOUVEAU
+  // ==========================================
+
+  async function updateExistingEvent(event) {
+
+    if (!beginOperation()) return false;
 
     try {
-      savingRef.current = true;
-      setSaving(true);
-      setError("");
 
-      if (event.documents?.length > 0) {
+      if (!event.id) {
+
         throw new Error(
-          "Le stockage des documents n'est pas encore connecté."
+          "Identifiant de manifestation manquant."
         );
       }
 
       const data = prepareEventData(event);
 
-      const saved = event.id
-        ? await updateEvent(event.id, data)
-        : await createEvent(data);
-
-      refreshEvent(saved);
-
-      setEditingEvent(null);
-      setPage("events");
-
-      localStorage.removeItem("m1-draft");
-
-      return true;
-
-    } catch (err) {
-      console.error(err);
-
-      setError(err.message);
-
-      return false;
-
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }
-
-  // OUVRIR LA MODIFICATION
-
-  function editEvent(event) {
-    if (savingRef.current) return;
-
-    const allowedStatuses = [
-      "Brouillon",
-      "Refusé N2",
-      "Refusé N3",
-    ];
-
-    if (!allowedStatuses.includes(event.status)) {
-      return;
-    }
-
-    setError("");
-    setEditingEvent(event);
-    setPage("create");
-  }
-
-  // MODIFIER ET RESOUMETTRE
-
-  async function updateExistingEvent(updatedEvent) {
-    if (savingRef.current) return false;
-
-    try {
-      savingRef.current = true;
-      setSaving(true);
-      setError("");
-
-      if (updatedEvent.documents?.length > 0) {
-        throw new Error(
-          "Le stockage des documents n'est pas encore connecté."
-        );
-      }
-
-      const data = prepareEventData(updatedEvent);
-
       const updated = await updateEvent(
-        updatedEvent.id,
+        event.id,
         data
       );
 
-      refreshEvent(updated);
+      const formatted = refreshEvent(updated);
 
-      const response = await submitEvent(
-        updatedEvent.id
-      );
+      setEditingEvent(formatted);
+
+      const response = await submitEvent(event.id);
 
       refreshEvent(response.event);
 
       setEditingEvent(null);
+
       setPage("events");
 
-      localStorage.removeItem("m1-draft");
+      setSuccess(
+        response.message || "Manifestation mise à jour et soumise."
+      );
 
       return true;
 
     } catch (err) {
-      console.error(err);
 
-      setError(err.message);
+      setError(
+        err.message ||
+        "Impossible de soumettre la manifestation."
+      );
 
       return false;
 
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+
+      endOperation();
     }
   }
 
-  // INTERFACE GRAPHIQUE
+  // ==========================================
+  // SUPPRIMER UN BROUILLON
+  // ==========================================
+
+  async function handleDeleteEvent(event) {
+
+    if (savingRef.current || loading) return false;
+
+    if (!event.canDelete) {
+
+      setError(
+        "Cette manifestation ne peut pas être supprimée."
+      );
+
+      return false;
+    }
+
+    // Confirmation avant suppression définitive
+
+    const confirmed = window.confirm(
+      `Voulez-vous supprimer définitivement le brouillon :\n\n` +
+      `"${event.title}" ?\n\n` +
+      `Cette action est irréversible.`
+    );
+
+    if (!confirmed) return false;
+
+    if (!beginOperation()) return false;
+
+    setDeletingId(event.id);
+
+    try {
+
+      // Suppression réelle dans PostgreSQL
+
+      await deleteEvent(event.id);
+
+      // Actualiser la liste après succès du Backend
+
+      const remainingEvents = events.filter(
+        item => item.id !== event.id
+      );
+
+      setEvents(remainingEvents);
+
+      // Actualiser la manifestation sélectionnée
+
+      setSelectedEventId(previous =>
+        remainingEvents.some(item => item.id === previous)
+          ? previous
+          : remainingEvents[0]?.id ?? null
+      );
+
+      if (editingEvent?.id === event.id) {
+
+        setEditingEvent(null);
+      }
+
+      setSuccess(
+        "Le brouillon a été supprimé définitivement."
+      );
+
+      return true;
+
+    } catch (err) {
+
+      // En cas de refus du Backend,
+      // conserver le brouillon dans la liste.
+
+      setError(
+        err.message ||
+        "Impossible de supprimer ce brouillon."
+      );
+
+      return false;
+
+    } finally {
+
+      setDeletingId(null);
+
+      endOperation();
+    }
+  }
+
+  // ==========================================
+  // AFFICHAGE DU DASHBOARD
+  // ==========================================
 
   return (
-    <div className="m1-layout">
+
+    <div className="m1-dashboard">
 
       <Sidebar
         page={page}
@@ -300,91 +393,152 @@ function Dashboard({ user }) {
         {/* CHARGEMENT */}
 
         {loading && (
-          <p className="m1-loading" role="status">
+
+          <div className="m1-loading">
+
             Chargement des manifestations...
-          </p>
+
+          </div>
+
         )}
 
-        {/* ENREGISTREMENT */}
+        {/* OPERATION EN COURS */}
 
         {saving && (
-          <p className="m1-loading" role="status">
-            Enregistrement en cours...
-          </p>
+
+          <div className="m1-loading">
+
+            {deletingId !== null
+              ? "Suppression du brouillon..."
+              : "Enregistrement en cours..."}
+
+          </div>
+
         )}
 
-        {/* ERREURS */}
+        {/* MESSAGE D'ERREUR */}
 
         {error && (
-          <div className="m1-error" role="alert">
 
-            <strong>
-              Une erreur est survenue.
-            </strong>
+          <div
+            className="m1-form-error"
+            role="alert"
+          >
 
             <p>{error}</p>
 
-            {loadError ? (
+            {loadError && (
+
               <button
                 type="button"
+                className="m1-secondary-btn"
                 onClick={loadEvents}
                 disabled={saving || loading}
               >
+
                 Réessayer
+
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setError("")}
-              >
-                Fermer
-              </button>
+
             )}
 
           </div>
+
         )}
 
-        {/* ACCUEIL */}
+        {/* MESSAGE DE SUCCES */}
+
+        {success && (
+
+          <div
+            className="m1-dashboard-success"
+            role="status"
+          >
+
+            <span>{success}</span>
+
+            <button
+              type="button"
+              aria-label="Fermer le message"
+              onClick={() => setSuccess("")}
+            >
+
+              ×
+
+            </button>
+
+          </div>
+
+        )}
+
+        {/* ==================================
+            PAGE ACCUEIL
+        ================================== */}
 
         {page === "home" && (
+
           <>
+
             <Header
               setPage={navigate}
               user={user}
             />
 
             {!loading && !loadError && (
+
               <Statistics events={events} />
+
             )}
+
           </>
+
         )}
 
-        {/* MES EVENEMENTS */}
+        {/* ==================================
+            MES MANIFESTATIONS
+        ================================== */}
 
         {page === "events" && (
-          <>
-            <h1>
-              Mes manifestations scientifiques
-            </h1>
 
-            <button
-              type="button"
-              className="m1-refresh-btn"
-              onClick={loadEvents}
-              disabled={loading || saving}
-            >
-              {loading
-                ? "Chargement..."
-                : "Actualiser"}
-            </button>
+          <>
+
+            <div className="m1-events-toolbar">
+
+              <button
+                type="button"
+                className="m1-secondary-btn"
+                onClick={loadEvents}
+                disabled={loading || saving}
+              >
+
+                Actualiser
+
+              </button>
+
+              <button
+                type="button"
+                className="m1-create-btn"
+                onClick={() => navigate("create")}
+                disabled={saving || loading || loadError}
+              >
+
+                + Nouvelle manifestation
+
+              </button>
+
+            </div>
 
             {!loading && !loadError && (
-              <div className="m1-dashboard-grid">
+
+              <>
 
                 <EventList
                   events={events}
                   onSelectEvent={setSelectedEventId}
                   onEditEvent={editEvent}
+                  onDeleteEvent={handleDeleteEvent}
+                  deletingId={deletingId}
+                  saving={saving}
                 />
 
                 <ValidationTimeline
@@ -393,42 +547,75 @@ function Dashboard({ user }) {
                   setSelectedId={setSelectedEventId}
                 />
 
-              </div>
+              </>
+
             )}
+
           </>
+
         )}
 
-        {/* CREATION ET MODIFICATION */}
+        {/* ==================================
+            CREATION / MODIFICATION
+        ================================== */}
 
         {page === "create" && (
+
           <CreateEvent
+
             key={editingEvent?.id || "new"}
+
+            initialStep={initialStep}
             onAddEvent={addEvent}
-            onSaveDraft={saveDraft}
+
             onUpdateEvent={updateExistingEvent}
-            user={user}
+
+            onSaveDraft={saveDraft}
+
             editingEvent={editingEvent}
+
+            user={user}
+
             onCancel={() => navigate("events")}
+
             saving={saving}
+
           />
+
         )}
 
-        {/* COMITE SCIENTIFIQUE */}
+        {/* EV04 - AGENDA SCIENTIFIQUE */}
+        {page === "agenda" && <Agenda />}
+
+        {/* ==================================
+            COMITE SCIENTIFIQUE
+        ================================== */}
 
         {page === "committee" &&
           !loading &&
           !loadError && (
-            <ScientificCommittee events={events} />
-          )}
 
-        {/* NOTIFICATIONS */}
+          <ScientificCommittee events={events} />
+
+        )}
+
+        {/* ==================================
+            NOTIFICATIONS
+        ================================== */}
 
         {page === "notifications" && (
-          <>
-            <h1>Notifications</h1>
 
-            <p>Fonctionnalité à venir.</p>
-          </>
+          <section className="m1-create-event">
+
+            <h2>Notifications</h2>
+
+            <p>
+              Le centre de notifications n'est pas
+              encore disponible.
+            </p>
+
+          </section>
+
         )}
 
       </main>

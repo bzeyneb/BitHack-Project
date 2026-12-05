@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   CalendarPlus,
@@ -7,52 +7,214 @@ import {
   ArrowLeft,
   Save,
   Send,
-  UploadCloud,
-  FileText,
+  Info,
+  Plus,
   Trash2,
-  Info
+  BookOpen,
+  CalendarDays,
+  FileText
 } from "lucide-react";
 
+import { getEV01Config, getCalendarWarnings } from "./api";
+import EventTypeSelector from "./EventTypeSelector";
+import DocumentUpload from "./DocumentUpload";
+import OverlapWarning from "./OverlapWarning";
 import "./M1.css";
+
+const eventTypeLabels = {
+  NATIONAL_CONFERENCE: "Conférence nationale",
+  INTL_CONFERENCE: "Conférence internationale",
+  CONFERENCE: "Conférence",
+  STUDY_DAY: "Journée d'étude",
+  WORKSHOP: "Atelier",
+  SEMINAR: "Séminaire",
+  COLLOQUIUM: "Colloque",
+  CONGRESS: "Congrès",
+  OTHER: "Autre"
+};
+
+const calendarFields = [
+  {
+    name: "submissionStart",
+    label: "Ouverture des soumissions"
+  },
+  {
+    name: "submissionDeadline",
+    label: "Clôture des soumissions"
+  },
+  {
+    name: "reviewDeadline",
+    label: "Fin des évaluations"
+  },
+  {
+    name: "notificationDate",
+    label: "Notification des auteurs"
+  }
+];
 
 function CreateEvent({
   onAddEvent,
   onUpdateEvent,
   editingEvent,
-  onCancel, onSaveDraft, saving, user
+  onCancel,
+  onSaveDraft,
+  saving,
+  initialStep = 0,
+  user
 }) {
 
   const isEditing = Boolean(editingEvent);
-  // Etape actuelle
-  const [step, setStep] = useState(0);
 
-  // Informations du formulaire
+  const [step, setStep] = useState(initialStep);
+  const [message, setMessage] = useState("");
+  const [savedDocuments, setSavedDocuments] = useState([]);
+
   const [form, setForm] = useState({
 
-  title: editingEvent?.title || "",
+    title: editingEvent?.title || "",
 
-  type: editingEvent?.type || "",
+    type:
+      editingEvent?.eventType ||
+      editingEvent?.type ||
+      "",
 
-  organizer: editingEvent?.organizer || user?.full_name || "",
+    organizer:
+      editingEvent?.organizer ||
+      user?.full_name ||
+      "",
 
-  startDate: editingEvent?.startDate || "",
+    startDate: editingEvent?.startDate || "",
+    endDate: editingEvent?.endDate || "",
+    location: editingEvent?.location || "",
+    objectives: editingEvent?.objectives || "",
+    description: editingEvent?.description || "",
+    budget: editingEvent?.budget ?? "",
+    scope: editingEvent?.scope || "",
+    format: editingEvent?.format || "IN_PERSON",
+    budgetItems: (editingEvent?.budgetItems || []).map(item => ({
+      ...item, localKey: crypto.randomUUID()
+    })),
 
-  endDate: editingEvent?.endDate || "",
+    themes: (editingEvent?.themes || []).map(theme => ({
+      ...theme,
+      localKey: crypto.randomUUID()
+    })),
 
-  location: editingEvent?.location || "",
+    hasCallForPapers: Boolean(
+      editingEvent?.hasCallForPapers ||
+      editingEvent?.submissionStart ||
+      editingEvent?.submissionDeadline ||
+      editingEvent?.reviewDeadline ||
+      editingEvent?.notificationDate ||
+      editingEvent?.submissionInstructions
+    ),
 
-  objectives: editingEvent?.objectives || "",
-  description: editingEvent?.description || "",
+    submissionStart:
+      editingEvent?.submissionStart || "",
 
-  budget: editingEvent?.budget ?? ""
+    submissionDeadline:
+      editingEvent?.submissionDeadline || "",
 
-});
-  // Documents sélectionnés
-  const [documents, setDocuments] = useState([]);
+    reviewDeadline:
+      editingEvent?.reviewDeadline || "",
 
-  const [message, setMessage] = useState("");
+    notificationDate:
+      editingEvent?.notificationDate || "",
 
-  const [fileError, setFileError] = useState("");
+    submissionInstructions:
+      editingEvent?.submissionInstructions || ""
+
+  });
+
+  const [config, setConfig] = useState(null);
+  const [configError, setConfigError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [calendar, setCalendar] = useState(null);
+  const [calendarError, setCalendarError] = useState("");
+  const [calendarLoading, setCalendarLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setConfigError("");
+    getEV01Config().then(data => {
+      if (active) setConfig(data);
+    }).catch(err => {
+      if (active) setConfigError(err.message);
+    });
+    return () => { active = false; };
+  }, [retry]);
+
+  const policy = config?.event_types?.find(item =>
+    item.is_active && item.event_type === form.type);
+  const allowedScopes = policy?.allowed_scopes || [];
+  const scope = allowedScopes.length === 1 ? allowedScopes[0] : form.scope;
+  const institutionType = user?.institution_type;
+  const validationRoute = !allowedScopes.includes(scope) ? [] : ({
+    DEPARTMENT: ["N1", "N2"],
+    LABORATORY: ["N4", "N2"],
+    FACULTY: ["N2"],
+    UNIVERSITY: ["N3"],
+  }[institutionType] || []);
+  if (validationRoute.length && institutionType !== "UNIVERSITY" && scope !== "LOCAL") {
+    validationRoute.push("N3");
+  }
+  const firstLevel = validationRoute[0];
+  const finalLevel = validationRoute[validationRoute.length - 1];
+  const minimumDays = config?.submission_delays?.find(item =>
+    item.scope === scope)?.minimum_days;
+  const todayParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const today = ["year", "month", "day"].map(key => todayParts.find(part => part.type === key).value).join("-");
+  const remainingDays = form.startDate ? Math.round(
+    (Date.parse(form.startDate) - Date.parse(today)) / 86400000
+  ) : null;
+  const delayError = minimumDays == null ? "Délai réglementaire non configuré." :
+    remainingDays == null ? "Renseignez la date de début." :
+    remainingDays < minimumDays ? `Délai insuffisant : ${remainingDays} jour(s), minimum ${minimumDays}.` : "";
+
+  useEffect(() => {
+    let active = true;
+    setCalendar(null);
+    setCalendarError("");
+    setCalendarLoading(false);
+    if (!form.startDate || !form.endDate || form.endDate < form.startDate) return;
+    setCalendarLoading(true);
+    const timer = setTimeout(() => {
+      getCalendarWarnings(form.startDate, form.endDate).then(data => {
+        if (active) setCalendar(data);
+      }).catch(err => {
+        if (active) setCalendarError(err.message);
+      }).finally(() => {
+        if (active) setCalendarLoading(false);
+      });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [form.startDate, form.endDate]);
+
+  const budgetTotal = form.budgetItems.reduce((sum, item) => {
+    const amount = Number(item.amount);
+    return sum + (Number.isFinite(amount) ? Math.round(amount * 100) : 0);
+  }, 0) / 100;
+
+  function updateBudgetItem(key, field, value) {
+    setForm(previous => ({ ...previous, budgetItems: previous.budgetItems.map(item =>
+      item.localKey === key ? { ...item, [field]: value } : item) }));
+    setMessage("");
+  }
+
+  function getBudgetError(requireComplete = false) {
+    if (!form.budgetItems.length) return requireComplete ? "Ajoutez au moins un poste budgétaire (0 DA si aucun coût)." : "";
+    const labels = new Set();
+    for (const item of form.budgetItems) {
+      const label = item.label.trim().toLowerCase();
+      if (!label || label.length > 150) return "Renseignez chaque libellé (150 caractères maximum).";
+      if (labels.has(label)) return "Les postes budgétaires doivent être différents.";
+      labels.add(label);
+      if (!/^\d{1,12}(\.\d{1,2})?$/.test(String(item.amount))) return "Montant invalide : deux décimales maximum.";
+    }
+    return budgetTotal > 999999999999.99 ? "Budget total trop élevé." : "";
+  }
 
   const steps = [
     "Informations",
@@ -61,184 +223,356 @@ function CreateEvent({
     "Confirmation"
   ];
 
-  // Modifier les champs
+  // ==========================================
+  // MODIFICATION DES CHAMPS
+  // ==========================================
+
   function handleChange(e) {
+
+    const { name, value, type, checked } = e.target;
 
     setForm(previous => ({
       ...previous,
-      [e.target.name]: e.target.value
+      [name]: type === "checkbox" ? checked : value
     }));
 
     setMessage("");
+
   }
 
-  // Validation des étapes
+  // ==========================================
+  // GESTION DES THEMATIQUES
+  // ==========================================
+
+  function addTheme() {
+
+    setForm(previous => ({
+      ...previous,
+      themes: [
+        ...previous.themes,
+        {
+          localKey: crypto.randomUUID(),
+          name: "",
+          description: ""
+        }
+      ]
+    }));
+
+    setMessage("");
+
+  }
+
+  function updateTheme(localKey, field, value) {
+
+    setForm(previous => ({
+      ...previous,
+
+      themes: previous.themes.map(theme =>
+        theme.localKey === localKey
+          ? { ...theme, [field]: value }
+          : theme
+      )
+    }));
+
+    setMessage("");
+
+  }
+
+  function removeTheme(localKey) {
+
+    setForm(previous => ({
+      ...previous,
+
+      themes: previous.themes.filter(
+        theme => theme.localKey !== localKey
+      )
+    }));
+
+    setMessage("");
+
+  }
+
+  function getThemesError() {
+
+    const names = form.themes.map(
+      theme => theme.name.trim().toLowerCase()
+    );
+
+    if (names.some(name => !name)) {
+
+      return "Renseignez le nom de chaque thématique ou supprimez les lignes vides.";
+
+    }
+
+    if (new Set(names).size !== names.length) {
+
+      return "Les thématiques doivent être différentes.";
+
+    }
+
+    return "";
+
+  }
+
+  // ==========================================
+  // VALIDATION DU CALENDRIER
+  // ==========================================
+
+  function getCalendarError(requireComplete = false) {
+
+    if (!form.hasCallForPapers) return "";
+
+    const dates = calendarFields.map(
+      field => form[field.name]
+    );
+
+    if (requireComplete && form.themes.length === 0) {
+
+      return "Ajoutez au moins une thématique pour ouvrir un appel à communications.";
+
+    }
+
+    if (
+      requireComplete &&
+      dates.some(date => !date)
+    ) {
+
+      return "Complétez toutes les dates de l'appel à communications.";
+
+    }
+
+    const filledDates = dates.filter(Boolean);
+
+    for (let i = 1; i < filledDates.length; i++) {
+
+      if (filledDates[i] < filledDates[i - 1]) {
+
+        return "Les dates de l'appel à communications doivent respecter l'ordre chronologique.";
+
+      }
+
+    }
+
+    if (
+      form.submissionStart &&
+      form.submissionDeadline &&
+      form.submissionDeadline < form.submissionStart
+    ) {
+
+      return "La clôture doit être postérieure ou égale à l'ouverture.";
+
+    }
+
+    if (
+      form.startDate &&
+      filledDates.some(date => date >= form.startDate)
+    ) {
+
+      return "Toutes les dates de l'appel doivent précéder le début de la manifestation.";
+
+    }
+
+    if (
+      requireComplete &&
+      !form.submissionInstructions.trim()
+    ) {
+
+      return "Renseignez les instructions destinées aux auteurs.";
+
+    }
+
+    return "";
+
+  }
+
+  // ==========================================
+  // VALIDATION DU BUDGET
+  // ==========================================
+
+  function validBudget() {
+
+    return !getBudgetError(true);
+
+  }
+
+  // ==========================================
+  // VALIDATION DES ETAPES
+  // ==========================================
+
   function isValid(currentStep = step) {
 
     if (currentStep === 0) {
 
-      return (
+      return Boolean(
         form.title.trim() &&
-        form.type
+        form.title.trim().length <= 255 &&
+        policy && allowedScopes.includes(scope) &&
+        config?.formats?.some(item => item.value === form.format)
       );
+
     }
 
     if (currentStep === 1) {
 
-      return (
-        
+      return Boolean(
         form.startDate &&
         form.endDate &&
         form.endDate >= form.startDate &&
-        form.location.trim()
+        form.location.trim() &&
+        form.location.trim().length <= 255
       );
+
     }
 
     if (currentStep === 2) {
 
-      return (
+      return Boolean(
         form.objectives.trim() &&
-        form.budget !== "" &&
-        Number.isFinite(Number(form.budget)) &&
-        Number(form.budget) >= 0
+        validBudget() &&
+        !getThemesError() &&
+        !getCalendarError(true)
       );
+
     }
 
     return true;
+
   }
 
-  // Ajouter des documents
-  function addDocuments(files) {
+  // ==========================================
+  // PREPARATION DES DONNEES
+  // ==========================================
 
-    setFileError("");
+  function buildEvent() {
 
-    const selectedFiles = Array.from(files);
+    return {
 
-    const validFiles = [];
+      ...editingEvent,
+      ...form,
 
-    const errors = [];
+      id: editingEvent?.id,
 
-    for (const file of selectedFiles) {
+      title: form.title.trim(),
+      location: form.location.trim(),
+      objectives: form.objectives.trim(),
+      description: form.description.trim(),
 
-      const extension = file.name
-        .split(".")
-        .pop()
-        .toLowerCase();
+      scope,
+      budget: form.budgetItems.length || editingEvent?.budgetItems?.length ? budgetTotal : Number(form.budget || 0),
+      budgetItems: form.budgetItems.length || editingEvent?.budgetItems?.length ? form.budgetItems.map(({ label, amount }) => ({ label: label.trim(), amount })) : undefined,
 
-      // Vérification du format
-      if (!["pdf", "doc", "docx"].includes(extension)) {
+      themes: form.themes.map(theme => ({
 
-        errors.push(
-          file.name + " : format non autorisé."
-        );
+        ...(theme.id ? { id: theme.id } : {}),
 
-        continue;
-      }
+        name: theme.name.trim(),
 
-      // Vérification de la taille
-      if (file.size > 10 * 1024 * 1024) {
+        description: theme.description.trim()
 
-        errors.push(
-          file.name + " : dépasse 10 Mo."
-        );
+      })),
 
-        continue;
-      }
+      submissionStart:
+        form.hasCallForPapers
+          ? form.submissionStart
+          : "",
 
-      if (file.size === 0) {
+      submissionDeadline:
+        form.hasCallForPapers
+          ? form.submissionDeadline
+          : "",
 
-        errors.push(
-          file.name + " : fichier vide."
-        );
+      reviewDeadline:
+        form.hasCallForPapers
+          ? form.reviewDeadline
+          : "",
 
-        continue;
-      }
+      notificationDate:
+        form.hasCallForPapers
+          ? form.notificationDate
+          : "",
 
-      validFiles.push(file);
-    }
+      submissionInstructions:
+        form.hasCallForPapers
+          ? form.submissionInstructions.trim()
+          : "",
 
-    if (errors.length > 0) {
-      setFileError(errors.join(" "));
-    }
+      documents: []
 
-    // Eviter les doublons
-    setDocuments(previous => {
+    };
 
-      const result = [...previous];
-
-      for (const file of validFiles) {
-
-        const exists = result.some(
-          item =>
-            item.name === file.name &&
-            item.size === file.size &&
-            item.lastModified === file.lastModified
-        );
-
-        if (!exists) {
-          result.push(file);
-        }
-      }
-
-      return result;
-    });
   }
 
-  // Supprimer un document
-  function removeDocument(index) {
+  // ==========================================
+  // SAUVEGARDE DU BROUILLON
+  // ==========================================
 
-    setDocuments(previous =>
-      previous.filter((file, i) => i !== index)
-    );
-
-    setFileError("");
-  }
-
-  // Sauvegarder un brouillon
   async function saveDraft() {
-    if (!form.title.trim() || !form.type) { setMessage("Titre et type requis pour sauvegarder."); return; }
-    if (documents.length) { setMessage("Retirez les fichiers : stockage non disponible."); return; }
-    await onSaveDraft({...form, id: editingEvent?.id});
-  }
 
-  // Restaurer un brouillon
-  function loadDraft() {
+    if (saving) return;
 
-    try {
+    if (!isValid(0)) {
 
-      const draft = localStorage.getItem("m1-draft");
-
-      if (draft) {
-
-        setForm(JSON.parse(draft));
-
-        setDocuments([]);
-
-        setStep(0);
-
-        setMessage(
-          "Brouillon restauré. Sélectionnez à nouveau vos documents si nécessaire."
-        );
-
-      } else {
-
-        setMessage(
-          "Aucun brouillon enregistré."
-        );
-      }
-
-    } catch {
+      setStep(0);
 
       setMessage(
-        "Impossible de restaurer le brouillon."
+        "Le titre et le type sont obligatoires pour enregistrer un brouillon."
       );
+
+      return;
+
     }
+
+    if (
+      form.startDate &&
+      form.endDate &&
+      form.endDate < form.startDate
+    ) {
+
+      setStep(1);
+      setMessage("Veuillez corriger les dates.");
+
+      return;
+
+    }
+
+    if (
+      getBudgetError(false)
+    ) {
+
+      setStep(2);
+      setMessage(getBudgetError(false));
+
+      return;
+
+    }
+
+    const scientificError =
+      getThemesError() ||
+      getCalendarError(false);
+
+    if (scientificError) {
+
+      setStep(2);
+      setMessage(scientificError);
+
+      return;
+
+    }
+
+    setMessage("");
+
+    await onSaveDraft(buildEvent());
+
   }
 
-  // Soumettre une manifestation
-  function submitEvent() {
+  // ==========================================
+  // SOUMISSION AU PREMIER NIVEAU
+  // ==========================================
 
-    // Vérification complète du formulaire
+  async function submitEvent() {
+
+    if (saving) return;
+
     for (let i = 0; i < 3; i++) {
 
       if (!isValid(i)) {
@@ -246,62 +580,97 @@ function CreateEvent({
         setStep(i);
 
         setMessage(
-          "Veuillez compléter les informations obligatoires."
+          i === 2
+            ? getThemesError() ||
+              getCalendarError(true) ||
+              getBudgetError(true) ||
+              "Complétez les objectifs et le budget."
+            : "Veuillez compléter les informations obligatoires."
         );
 
         return;
+
       }
+
     }
 
-    const newEvent = {
+    setMessage("");
 
-      ...editingEvent,
-      ...form,
+    if (delayError) {
+      setStep(1);
+      setMessage(delayError);
+      return;
+    }
+    if (!editingEvent?.id || savedDocuments.length === 0) {
+      setStep(3);
+      setMessage("Enregistrez le brouillon et ajoutez au moins un document avant la soumission.");
+      return;
+    }
 
-      id: isEditing ? editingEvent.id : Date.now(),
-
-      budget: Number(form.budget),
-
-      approvedBudget: null,
-
-      status: "En attente N2",
-
-      progress: 1,
-
-      reason: "",
-
-      submittedAt: new Date().toISOString(),
-
-      documents: documents.map(file => ({
-        name: file.name,
-        size: file.size,
-        type: file.type
-      })),
-
-      refusalHistory: [
-        ...(editingEvent?.refusalHistory || []),
-        ...(editingEvent?.status?.startsWith("Refusé")
-          ? [{
-              status: editingEvent.status,
-              reason: editingEvent.reason,
-              recordedAt: new Date().toISOString()
-            }]
-          : [])
-      ]
-    };
+    const event = buildEvent();
 
     if (isEditing) {
-      onUpdateEvent(newEvent);
+
+      await onUpdateEvent(event);
+
     } else {
-      onAddEvent(newEvent);
+
+      await onAddEvent(event);
 
     }
+
   }
 
-  return (
-    <section className="m1-create-event">
+  // ==========================================
+  // SCORE DE COMPLETUDE
+  // ==========================================
 
-      {/* TITRE */}
+  const completionChecks = [
+    Boolean(form.title.trim() && form.title.trim().length <= 255),
+    Boolean(policy && allowedScopes.includes(scope)),
+    Boolean(config?.formats?.some(item => item.value === form.format)),
+    !delayError,
+    Boolean(form.startDate),
+    Boolean(
+      form.endDate &&
+      form.startDate &&
+      form.endDate >= form.startDate
+    ),
+    Boolean(form.location.trim() && form.location.trim().length <= 255),
+    Boolean(form.objectives.trim()),
+    validBudget(),
+    savedDocuments.length > 0
+  ];
+
+  if (form.hasCallForPapers) {
+
+    completionChecks.push(
+      form.themes.length > 0 && !getThemesError(),
+      ...calendarFields.map(field =>
+        Boolean(form[field.name])
+      ),
+      Boolean(form.submissionInstructions.trim()),
+      !getCalendarError(false)
+    );
+
+  } else if (form.themes.length > 0) {
+
+    completionChecks.push(!getThemesError());
+
+  }
+
+  const completion = Math.round(
+    completionChecks.filter(Boolean).length /
+    completionChecks.length * 100
+  );
+
+  // ==========================================
+  // INTERFACE
+  // ==========================================
+
+  return (
+
+    <section className="m1-create-event">
 
       <div className="m1-create-title">
 
@@ -309,7 +678,15 @@ function CreateEvent({
 
         <div>
 
-          <h2>{isEditing ? "Correction de la manifestation" : "Nouvelle manifestation scientifique"}</h2>
+          <h2>
+
+            {isEditing
+              ? editingEvent.status?.startsWith("Refusé")
+                ? "Correction de la manifestation"
+                : "Modifier la manifestation"
+              : "Nouvelle manifestation scientifique"}
+
+          </h2>
 
           <p>
             Complétez votre dossier étape par étape.
@@ -319,23 +696,78 @@ function CreateEvent({
 
       </div>
 
-      {isEditing && editingEvent.status.startsWith("Refusé") && (
-        <div className="m1-correction-alert">
-          <h3>Dossier à corriger</h3>
-          <p><strong>Statut précédent :</strong> {editingEvent.status}</p>
-          <p><strong>Motif du refus :</strong> {editingEvent.reason || "Non renseigné"}</p>
-          <p>Effectuez les corrections avant de soumettre à nouveau votre dossier.</p>
+      {/* SCORE DE COMPLETUDE */}
+
+      <div className="m1-creation-progress">
+
+        <div className="m1-creation-progress-header">
+
+          <span>Complétude de votre dossier</span>
+
+          <strong>{completion} %</strong>
+
         </div>
+
+        <div
+          className="m1-creation-progress-track"
+          role="progressbar"
+          aria-label="Complétude du dossier"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={completion}
+        >
+
+          <div
+            className="m1-creation-progress-fill"
+            style={{ width: `${completion}%` }}
+          />
+
+        </div>
+
+        <small>
+          Complétez les informations nécessaires
+          avant de transmettre votre dossier.
+        </small>
+
+      </div>
+
+      {/* MOTIF DU REFUS */}
+
+      {isEditing &&
+        editingEvent.status?.startsWith("Refusé") && (
+
+        <div className="m1-correction-alert">
+
+          <h3>Dossier à corriger</h3>
+
+          <p>
+            <strong>Statut précédent :</strong>
+            {" "}{editingEvent.status}
+          </p>
+
+          <p>
+            <strong>Motif du refus :</strong>
+            {" "}
+            {editingEvent.reason || "Non renseigné"}
+          </p>
+
+          <p>
+            Effectuez les corrections avant de
+            soumettre à nouveau votre dossier.
+          </p>
+
+        </div>
+
       )}
 
-      {/* INDICATEUR DES ETAPES */}
+      {/* ETAPES */}
 
       <div className="m1-form-steps">
 
         {steps.map((item, index) => (
 
           <div
-            key={index}
+            key={item}
             className={`m1-form-step ${
               index === step ? "active" : ""
             } ${
@@ -361,531 +793,859 @@ function CreateEvent({
 
       <form onSubmit={e => e.preventDefault()}>
 
-        {/* ETAPE 1 : INFORMATIONS */}
-
-        {step === 0 && (
-
-          <div className="m1-form-body">
-
-            <h3>Informations générales</h3>
-
-            <label>
-              Titre de la manifestation *
-            </label>
-
-            <input
-              name="title"
-              value={form.title}
-              onChange={handleChange}
-              placeholder="Ex : Conférence internationale sur l'IA"
-            />
-
-            <label>
-              Type de manifestation *
-            </label>
-
-            <select
-              name="type"
-              value={form.type}
-              onChange={handleChange}
-            >
-
-              <option value="">
-                Choisir un type
-              </option>
-
-              <option>
-                Conférence nationale
-              </option>
-
-              <option>
-                Conférence internationale
-              </option>
-
-              <option>
-                Journée d'étude
-              </option>
-
-              <option>Workshop</option>
-              <option>Atelier</option><option>Conférence</option><option>Colloque</option><option>Congrès</option><option>Autre</option>
-
-              <option>Séminaire</option>
-
-            </select>
-
-          </div>
-
-        )}
-
-        {/* ETAPE 2 : ORGANISATION */}
-
-        {step === 1 && (
-
-          <div className="m1-form-body">
-
-            <h3>Organisation et planification</h3>
-
-            <label>Organisateur *</label>
-
-            <input
-              name="organizer"
-              value={form.organizer}
-              onChange={handleChange}
-              readOnly
-              placeholder="Compte connecté"
-            />
-
-            <div className="m1-form-grid">
-
-              <div>
-
-                <label>Date de début *</label>
-
-                <input
-                  type="date"
-                  name="startDate"
-                  value={form.startDate}
-                  onChange={handleChange}
-                />
-
-              </div>
-
-              <div>
-
-                <label>Date de fin *</label>
-
-                <input
-                  type="date"
-                  name="endDate"
-                  min={form.startDate}
-                  value={form.endDate}
-                  onChange={handleChange}
-                />
-
-              </div>
-
-            </div>
-
-            {form.startDate &&
-             form.endDate &&
-             form.endDate < form.startDate && (
-
-              <p className="m1-form-error">
-
-                La date de fin ne peut pas être
-                antérieure à la date de début.
-
-              </p>
-
-            )}
-
-            <label>Lieu *</label>
-
-            <input
-              name="location"
-              value={form.location}
-              onChange={handleChange}
-              placeholder="Université, salle, auditorium..."
-            />
-
-          </div>
-
-        )}
-
-        {/* ETAPE 3 : OBJECTIFS ET DOCUMENTS */}
-
-        {step === 2 && (
-
-          <div className="m1-form-body">
-
-            <h3>Objectifs scientifiques</h3>
-
-            <div className="m1-objectives-info">
-
-              <Info size={20} />
-
-              <span>
-
-                Décrivez vos objectifs ou joignez
-                un document scientifique détaillé.
-
-                Vous pouvez également faire les deux.
-
-              </span>
-
-            </div>
-
-            <label>Description des objectifs</label>
-
-            <textarea
-              name="objectives"
-              value={form.objectives}
-              onChange={handleChange}
-              rows={6}
-              placeholder="Décrivez le contexte scientifique, les objectifs et les résultats attendus..."
-            />
-
-            {isEditing && editingEvent.documents?.length > 0 && (
-              <div className="m1-objectives-info">
-                <Info size={20} />
-                <span>Les anciens fichiers ne sont pas stockés sur le serveur. Sélectionnez à nouveau les documents à conserver.</span>
-              </div>
-            )}
-
-            {/* DEPOT DE DOCUMENTS */}
-
-            <label>Documents scientifiques</label>
-
-            <label
-              className="m1-upload-zone"
-
-              onDragOver={e => e.preventDefault()}
-
-              onDrop={e => {
-
-                e.preventDefault();
-
-                addDocuments(e.dataTransfer.files);
-              }}
-            >
-
-              <UploadCloud size={40} />
-
-              <strong>
-                Glissez-déposez vos documents
-              </strong>
-
-              <span>
-                ou cliquez pour parcourir vos fichiers
-              </span>
-
-              <small>
-                PDF, DOC, DOCX — Max. 10 Mo par fichier
-              </small>
+        <fieldset
+          disabled={saving}
+          style={{
+            border: 0,
+            padding: 0,
+            margin: 0,
+            minWidth: 0
+          }}
+        >
+
+          {/* ETAPE 1 : INFORMATIONS */}
+
+          {step === 0 && (
+
+            <div className="m1-form-body">
+
+              <h3>Informations générales</h3>
+
+              <label htmlFor="event-title">
+                Titre de la manifestation *
+              </label>
 
               <input
-                type="file"
-                accept=".pdf,.doc,.docx"
-                multiple
-                hidden
+                id="event-title"
+                name="title"
+                value={form.title}
+                onChange={handleChange}
+                maxLength={255}
+                placeholder="Ex : Conférence internationale sur l'IA"
+              />
 
-                onChange={e => {
+              <EventTypeSelector
+                value={form.type}
+                scope={scope}
+                onScopeChange={value => setForm(previous => ({ ...previous, scope: value }))}
+                disabled={saving}
+                onChange={value => {
 
-                  addDocuments(e.target.files);
+                  setForm(previous => ({
+                    ...previous,
+                    type: value
+                  }));
 
-                  e.target.value = "";
+                  setMessage("");
+
                 }}
               />
 
-            </label>
+              {configError && <div role="alert" className="m1-form-error">{configError} <button type="button" onClick={() => setRetry(n => n + 1)}>Réessayer</button></div>}
+              <label htmlFor="event-format">Format *</label>
+              <select id="event-format" name="format" value={form.format} onChange={handleChange}>
+                {(config?.formats || []).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+              <label htmlFor="event-description">
+                Description de la manifestation
+              </label>
 
-            {/* ERREURS DES DOCUMENTS */}
+              <textarea
+                id="event-description"
+                name="description"
+                value={form.description}
+                onChange={handleChange}
+                rows={4}
+                placeholder="Présentez votre manifestation scientifique..."
+              />
 
-            {fileError && (
+            </div>
 
-              <p className="m1-form-error">
-                {fileError}
-              </p>
+          )}
 
-            )}
+          {/* ETAPE 2 : ORGANISATION */}
 
-            {/* LISTE DES DOCUMENTS */}
+          {step === 1 && (
 
-            <div className="m1-documents-list">
+            <div className="m1-form-body">
 
-              {documents.map((file, index) => (
+              <h3>Organisation et planification</h3>
 
-                <div
-                  className="m1-document-card"
-                  key={index}
-                >
+              <label htmlFor="event-organizer">
+                Organisateur *
+              </label>
 
-                  <div className="m1-document-icon">
+              <input
+                id="event-organizer"
+                name="organizer"
+                value={form.organizer}
+                readOnly
+              />
 
-                    <FileText size={25} />
+              <label htmlFor="event-institution">
+                Établissement
+              </label>
 
-                  </div>
+              <input
+                id="event-institution"
+                value={
+                  editingEvent?.institution ||
+                  user?.institution ||
+                  ""
+                }
+                readOnly
+              />
 
-                  <div className="m1-document-info">
+              <div className="m1-form-grid">
 
-                    <strong>{file.name}</strong>
+                <div>
 
-                    <span>
-                      {(file.size / 1024).toFixed(1)} Ko
-                    </span>
+                  <label htmlFor="event-start">
+                    Date de début *
+                  </label>
 
-                    <span className="m1-file-ready">
-                      Document sélectionné
-                    </span>
-
-                  </div>
-
-                  <Check
-                    size={20}
-                    color="#16a34a"
+                  <input
+                    id="event-start"
+                    type="date"
+                    name="startDate"
+                    value={form.startDate}
+                    onChange={handleChange}
                   />
 
-                  <button
-                    type="button"
-                    className="m1-remove-document"
-                    onClick={() => removeDocument(index)}
-                    aria-label="Supprimer le document"
-                  >
+                </div>
 
-                    <Trash2 size={18} />
+                <div>
 
-                  </button>
+                  <label htmlFor="event-end">
+                    Date de fin *
+                  </label>
+
+                  <input
+                    id="event-end"
+                    type="date"
+                    name="endDate"
+                    min={form.startDate}
+                    value={form.endDate}
+                    onChange={handleChange}
+                  />
 
                 </div>
 
-              ))}
+              </div>
+
+              {form.startDate &&
+                form.endDate &&
+                form.endDate < form.startDate && (
+
+                <p className="m1-form-error">
+                  La date de fin ne peut pas être
+                  antérieure à la date de début.
+                </p>
+
+              )}
+
+              <OverlapWarning
+                scope={scope}
+                startDate={form.startDate}
+                endDate={form.endDate}
+                eventId={editingEvent?.id}
+                planning={{ minimumDays, remainingDays, delayError, calendar, calendarLoading, calendarError }}
+              />
+              <label htmlFor="event-location">
+                Lieu *
+              </label>
+
+              <input
+                id="event-location"
+                name="location"
+                value={form.location}
+                onChange={handleChange}
+                maxLength={255}
+                placeholder="Université, salle, auditorium..."
+              />
 
             </div>
 
-            {/* VALIDATION DES OBJECTIFS */}
+          )}
 
-            {!form.objectives.trim() &&
-             documents.length === 0 && (
+          {/* ETAPE 3 : OBJECTIFS */}
 
-              <p className="m1-form-error">
+          {step === 2 && (
 
-                Une description ou un document
-                scientifique est obligatoire.
+            <div className="m1-form-body">
 
-              </p>
+              <h3>Objectifs scientifiques</h3>
 
-            )}
+              <div className="m1-objectives-info">
 
-            {/* BUDGET ESTIME */}
+                <Info size={20} />
 
-            <label>Budget estimé (DA) *</label>
+                <span>
+                  Présentez les objectifs scientifiques
+                  et les résultats attendus.
+                </span>
 
-            <input
-              type="number"
-              name="budget"
-              min="0"
-              value={form.budget}
-              onChange={handleChange}
-              placeholder="Ex : 50000"
-            />
+              </div>
 
-            {Number(form.budget) < 0 && (
+              <label htmlFor="event-objectives">
+                Description des objectifs *
+              </label>
 
-              <p className="m1-form-error">
+              <textarea
+                id="event-objectives"
+                name="objectives"
+                value={form.objectives}
+                onChange={handleChange}
+                rows={6}
+                placeholder="Décrivez les objectifs scientifiques..."
+              />
 
-                Le budget ne peut pas être négatif.
+              {!form.objectives.trim() && (
 
-              </p>
+                <p className="m1-form-error">
+                  Les objectifs scientifiques
+                  sont obligatoires.
+                </p>
 
-            )}
+              )}
 
-          </div>
+              <div className="m1-scientific-section">
+                <h3>Budget prévisionnel par poste</h3>
+                {!form.budgetItems.length && !editingEvent?.budgetItems?.length && Number(form.budget) > 0 && <p>Ancien budget : {form.budget} DA. Répartissez ce montant par poste.</p>}
+                {form.budgetItems.map((item, index) => <div className="m1-scientific-theme-card" key={item.localKey}>
+                  <div className="m1-scientific-theme-top"><strong>Poste {index + 1}</strong><button type="button" className="m1-theme-remove" aria-label={`Supprimer le poste ${index + 1}`} onClick={() => setForm(previous => ({ ...previous, budgetItems: previous.budgetItems.filter(row => row.localKey !== item.localKey) }))}><Trash2 size={18} /></button></div>
+                  <label htmlFor={`budget-label-${item.localKey}`}>Libellé *</label>
+                  <input id={`budget-label-${item.localKey}`} maxLength={150} value={item.label} onChange={e => updateBudgetItem(item.localKey, "label", e.target.value)} placeholder="Ex : Restauration" />
+                  <label htmlFor={`budget-amount-${item.localKey}`}>Montant (DA) *</label>
+                  <input id={`budget-amount-${item.localKey}`} type="number" min="0" max="999999999999.99" step="0.01" value={item.amount} onChange={e => updateBudgetItem(item.localKey, "amount", e.target.value)} />
+                </div>)}
+                <button type="button" className="m1-add-theme-btn" onClick={() => setForm(previous => ({ ...previous, budgetItems: [...previous.budgetItems, { localKey: crypto.randomUUID(), label: "", amount: "" }] }))}><Plus size={19} /> Ajouter un poste</button>
+                {getBudgetError(false) && <p className="m1-form-error">{getBudgetError(false)}</p>}
+                <div className="m1-objectives-info"><Info size={20} /><strong>Total : {budgetTotal.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} DA</strong></div>
+              </div>
 
-        )}
+              {/* THEMATIQUES SCIENTIFIQUES */}
 
-        {/* ETAPE 4 : CONFIRMATION */}
+              <div className="m1-scientific-section">
 
-        {step === 3 && (
+                <div className="m1-scientific-heading">
 
-          <div className="m1-form-body">
+                  <BookOpen size={24} />
 
-            <h3>Vérification du dossier</h3>
+                  <div>
 
-            <div className="m1-form-summary">
+                    <h3>Thématiques scientifiques</h3>
 
-              <p>
-                <strong>Titre :</strong>
-                {" "}{form.title}
-              </p>
+                    <p>
+                      Définissez les axes scientifiques
+                      de votre manifestation.
+                    </p>
 
-              <p>
-                <strong>Type :</strong>
-                {" "}{form.type}
-              </p>
-
-              <p>
-                <strong>Organisateur :</strong>
-                {" "}{form.organizer}
-              </p>
-
-              <p>
-                <strong>Date de début :</strong>
-                {" "}{form.startDate}
-              </p>
-
-              <p>
-                <strong>Date de fin :</strong>
-                {" "}{form.endDate}
-              </p>
-
-              <p>
-                <strong>Lieu :</strong>
-                {" "}{form.location}
-              </p>
-
-              <p>
-                <strong>Objectifs :</strong>
-                {" "}
-                {form.objectives ||
-                  "Voir les documents joints."}
-              </p>
-
-              <p>
-                <strong>Budget demandé :</strong>
-                {" "}
-                {Number(form.budget)
-                  .toLocaleString("fr-FR")} DA
-              </p>
-
-              <p>
-                <strong>Documents joints :</strong>
-                {" "}{documents.length}
-              </p>
-
-            </div>
-
-            {/* DOCUMENTS DU RECAPITULATIF */}
-
-            {documents.map((file, index) => (
-
-              <div
-                className="m1-document-card"
-                key={index}
-              >
-
-                <div className="m1-document-icon">
-
-                  <FileText size={25} />
+                  </div>
 
                 </div>
 
-                <div className="m1-document-info">
+                <div className="m1-objectives-info">
 
-                  <strong>{file.name}</strong>
+                  <Info size={20} />
 
                   <span>
-                    {(file.size / 1024).toFixed(1)} Ko
+                    Les thématiques seront visibles
+                    sur la page publique et pourront
+                    servir à classifier les articles.
                   </span>
 
                 </div>
 
-                <Check
-                  size={20}
-                  color="#16a34a"
-                />
+                {form.themes.length === 0 && (
+
+                  <div className="m1-themes-empty">
+
+                    <BookOpen size={32} />
+
+                    <p>
+                      Aucune thématique ajoutée.
+                    </p>
+
+                  </div>
+
+                )}
+
+                {form.themes.map((theme, index) => (
+
+                  <div
+                    className="m1-scientific-theme-card"
+                    key={theme.localKey}
+                  >
+
+                    <div className="m1-scientific-theme-top">
+
+                      <strong>
+                        Thématique {index + 1}
+                      </strong>
+
+                      <button
+                        type="button"
+                        className="m1-theme-remove"
+                        onClick={() =>
+                          removeTheme(theme.localKey)
+                        }
+                        aria-label={
+                          `Supprimer la thématique ${index + 1}`
+                        }
+                      >
+
+                        <Trash2 size={18} />
+
+                      </button>
+
+                    </div>
+
+                    <label
+                      htmlFor={`theme-name-${theme.localKey}`}
+                    >
+                      Nom de la thématique *
+                    </label>
+
+                    <input
+                      id={`theme-name-${theme.localKey}`}
+                      value={theme.name}
+                      onChange={e =>
+                        updateTheme(
+                          theme.localKey,
+                          "name",
+                          e.target.value
+                        )
+                      }
+                      maxLength={255}
+                      placeholder="Ex : Intelligence artificielle"
+                    />
+
+                    <label
+                      htmlFor={`theme-description-${theme.localKey}`}
+                    >
+                      Description
+                    </label>
+
+                    <textarea
+                      id={`theme-description-${theme.localKey}`}
+                      value={theme.description}
+                      onChange={e =>
+                        updateTheme(
+                          theme.localKey,
+                          "description",
+                          e.target.value
+                        )
+                      }
+                      rows={3}
+                      placeholder="Décrivez cet axe scientifique..."
+                    />
+
+                  </div>
+
+                ))}
+
+                {getThemesError() && (
+
+                  <p className="m1-form-error">
+                    {getThemesError()}
+                  </p>
+
+                )}
+
+                <button
+                  type="button"
+                  className="m1-add-theme-btn"
+                  onClick={addTheme}
+                >
+
+                  <Plus size={19} />
+                  Ajouter une thématique
+
+                </button>
+
+                <small>
+                  {form.themes.length} thématique(s)
+                  ajoutée(s)
+                </small>
 
               </div>
 
-            ))}
+              {/* APPEL A COMMUNICATIONS */}
 
-            <div className="m1-submit-info">
+              <div className="m1-scientific-section">
 
-              <strong>Soumission du dossier</strong>
+                <div className="m1-scientific-heading">
 
-              <p>
-                Votre manifestation sera enregistrée
-                avec le statut En attente N2.
-              </p>
+                  <FileText size={24} />
 
-              <small>
-                Transmission à la faculté via Django. Les pièces jointes ne sont pas prises en charge.
-              </small>
+                  <div>
+
+                    <h3>Appel à communications</h3>
+
+                    <p>
+                      Configurez les soumissions
+                      et les évaluations scientifiques.
+                    </p>
+
+                  </div>
+
+                </div>
+
+                <label className="m1-call-toggle">
+
+                  <input
+                    type="checkbox"
+                    name="hasCallForPapers"
+                    checked={form.hasCallForPapers}
+                    onChange={handleChange}
+                  />
+
+                  <span>
+
+                    <strong>
+                      Activer un appel à communications
+                    </strong>
+
+                    <small>
+                      Permettre aux chercheurs de
+                      soumettre leurs articles.
+                    </small>
+
+                  </span>
+
+                </label>
+
+                {!form.hasCallForPapers && (
+
+                  <div className="m1-objectives-info">
+
+                    <Info size={20} />
+
+                    <span>
+                      Cette manifestation ne prévoit
+                      pas d'appel à communications.
+                      Les dates et instructions ne
+                      seront pas enregistrées.
+                    </span>
+
+                  </div>
+
+                )}
+
+                {form.hasCallForPapers && (
+
+                  <div className="m1-call-content">
+
+                    <div className="m1-scientific-heading">
+
+                      <CalendarDays size={22} />
+
+                      <h3>Dates importantes</h3>
+
+                    </div>
+
+                    <div className="m1-form-grid">
+
+                      {calendarFields.map(
+                        (field, index) => (
+
+                        <div key={field.name}>
+
+                          <label htmlFor={field.name}>
+                            {field.label} *
+                          </label>
+
+                          <input
+                            id={field.name}
+                            type="date"
+                            name={field.name}
+                            value={form[field.name]}
+                            min={
+                              index > 0
+                                ? form[
+                                    calendarFields[index - 1].name
+                                  ] || undefined
+                                : undefined
+                            }
+                            onChange={handleChange}
+                          />
+
+                        </div>
+
+                      ))}
+
+                    </div>
+
+                    <label htmlFor="submissionInstructions">
+                      Instructions aux auteurs *
+                    </label>
+
+                    <textarea
+                      id="submissionInstructions"
+                      name="submissionInstructions"
+                      value={form.submissionInstructions}
+                      onChange={handleChange}
+                      rows={5}
+                      placeholder="Format des articles, nombre de pages, langues acceptées, consignes..."
+                    />
+
+                    {getCalendarError(true) && (
+
+                      <p className="m1-form-error">
+                        {getCalendarError(true)}
+                      </p>
+
+                    )}
+
+                    {!getCalendarError(true) && (
+
+                      <div className="m1-objectives-info">
+
+                        <Check size={20} />
+
+                        <span>
+                          Calendrier complet et cohérent.
+                        </span>
+
+                      </div>
+
+                    )}
+
+                    <div className="m1-objectives-info">
+
+                      <Info size={20} />
+
+                      <span>
+                        Les soumissions publiques seront
+                        accessibles après la validation finale,
+                        pendant la période prévue.
+                      </span>
+
+                    </div>
+
+                  </div>
+
+                )}
+
+              </div>
 
             </div>
 
-          </div>
+          )}
 
-        )}
+          {/* ETAPE 4 : CONFIRMATION */}
 
-        {/* MESSAGES */}
+          {step === 3 && (
 
-        {message && (
+            <div className="m1-form-body">
 
-          <div className="m1-form-message">
+              <h3>Vérification du dossier</h3>
 
-            {message}
+              <div className="m1-form-summary">
 
-          </div>
+                <p>
+                  <strong>Titre :</strong>
+                  {" "}{form.title}
+                </p>
 
-        )}
+                <p>
+                  <strong>Type :</strong>
+                  {" "}
+                  {policy?.label || eventTypeLabels[form.type] ||
+                    form.type}
+                </p>
 
-        {/* BOUTONS DE NAVIGATION */}
+                <p>
+                  <strong>Portée :</strong> {config?.scopes?.find(item => item.value === scope)?.label || scope}
+                </p>
+                <p><strong>Format :</strong> {config?.formats?.find(item => item.value === form.format)?.label || form.format}</p>
+                <p>
+                  <strong>Organisateur :</strong>
+                  {" "}{form.organizer}
+                </p>
 
-        <div className="m1-form-actions">
+                <p>
+                  <strong>Établissement :</strong>
+                  {" "}
+                  {editingEvent?.institution ||
+                    user?.institution ||
+                    "Non renseigné"}
+                </p>
 
-          {step > 0 && (
+                <p>
+                  <strong>Date de début :</strong>
+                  {" "}{form.startDate}
+                </p>
+
+                <p>
+                  <strong>Date de fin :</strong>
+                  {" "}{form.endDate}
+                </p>
+
+                <p>
+                  <strong>Lieu :</strong>
+                  {" "}{form.location}
+                </p>
+
+                <p>
+                  <strong>Description :</strong>
+                  {" "}
+                  {form.description || "Non renseignée"}
+                </p>
+
+                <p>
+                  <strong>Objectifs :</strong>
+                  {" "}{form.objectives}
+                </p>
+
+                <p>
+                  <strong>Budget demandé :</strong>
+                  {" "}
+                  {budgetTotal
+                    .toLocaleString("fr-FR", {
+                      maximumFractionDigits: 2
+                    })} DA
+                </p>
+
+              </div>
+
+              <div className="m1-scientific-section"><h3>Postes budgétaires</h3>{form.budgetItems.map(item => <p key={item.localKey}>{item.label} : {item.amount} DA</p>)}</div>
+              <OverlapWarning
+                scope={scope}
+                startDate={form.startDate}
+                endDate={form.endDate}
+                eventId={editingEvent?.id}
+                planning={{ minimumDays, remainingDays, delayError, calendar, calendarLoading, calendarError }}
+              />
+              {/* RECAPITULATIF DES THEMATIQUES */}
+
+              <div className="m1-scientific-section">
+
+                <div className="m1-scientific-heading">
+
+                  <BookOpen size={22} />
+
+                  <h3>
+                    Thématiques scientifiques
+                    {" "}({form.themes.length})
+                  </h3>
+
+                </div>
+
+                {form.themes.length > 0
+                  ? form.themes.map((theme, index) => (
+
+                    <div
+                      className="m1-scientific-theme-card"
+                      key={theme.localKey}
+                    >
+
+                      <strong>
+                        {index + 1}. {theme.name}
+                      </strong>
+
+                      {theme.description && (
+                        <p>{theme.description}</p>
+                      )}
+
+                    </div>
+
+                  ))
+                  : <p>Aucune thématique renseignée.</p>}
+
+              </div>
+
+              {/* RECAPITULATIF DU CALENDRIER */}
+
+              <div className="m1-scientific-section">
+
+                <div className="m1-scientific-heading">
+
+                  <CalendarDays size={22} />
+
+                  <h3>Appel à communications</h3>
+
+                </div>
+
+                {form.hasCallForPapers ? (
+
+                  <div className="m1-form-summary">
+
+                    {calendarFields.map(field => (
+
+                      <p key={field.name}>
+
+                        <strong>{field.label} :</strong>
+
+                        {" "}{form[field.name]}
+
+                      </p>
+
+                    ))}
+
+                    <p>
+
+                      <strong>
+                        Instructions aux auteurs :
+                      </strong>
+
+                      {" "}{form.submissionInstructions}
+
+                    </p>
+
+                  </div>
+
+                ) : (
+
+                  <p>
+                    Aucun appel à communications prévu.
+                  </p>
+
+                )}
+
+              </div>
+
+              {!editingEvent?.id && (
+                <div className="m1-objectives-info">
+                  <Info size={20} />
+                  <span>Enregistrez le brouillon pour accéder à l’ajout des documents et soumettre le dossier.</span>
+                </div>
+              )}
+              <DocumentUpload
+                eventId={editingEvent?.id}
+                onDocumentsChange={setSavedDocuments}
+              />
+
+              <div className="m1-submit-info">
+
+                <strong>Soumission du dossier</strong>
+
+                <p>
+                  {firstLevel ? `Circuit prévu : ${validationRoute.join(" → ")}. Votre dossier sera transmis au niveau ${firstLevel}.` : "Circuit à confirmer par le serveur selon votre institution."}
+                </p>
+
+                <small>
+                  {finalLevel ? `La publication sera possible après validation ${finalLevel}.` : "La publication nécessite la validation finale."}
+                </small>
+
+              </div>
+
+            </div>
+
+          )}
+
+          {/* MESSAGES */}
+
+          {message && (
+
+            <div
+              className="m1-form-message"
+              role="alert"
+            >
+              {message}
+            </div>
+
+          )}
+
+          {/* BOUTONS */}
+
+          <div className="m1-form-actions">
+
+            {step > 0 && (
+
+              <button
+                type="button"
+                className="m1-secondary-btn"
+                onClick={() => {
+
+                  setStep(previous => previous - 1);
+                  setMessage("");
+
+                }}
+              >
+
+                <ArrowLeft size={18} />
+                Précédent
+
+              </button>
+
+            )}
 
             <button
               type="button"
               className="m1-secondary-btn"
-              onClick={() => setStep(step - 1)}
+              onClick={onCancel}
             >
-
-              <ArrowLeft size={18} />
-
-              Précédent
-
+              Annuler
             </button>
-
-          )}
-
-          <button type="button" className="m1-secondary-btn" onClick={onCancel}>
-            Annuler
-          </button>
-
-          {(
-            <>
-              <button type="button" className="m1-secondary-btn" onClick={saveDraft} disabled={saving}>
-                <Save size={18} /> Brouillon
-              </button>
-              <button type="button" className="m1-secondary-btn" onClick={loadDraft}>
-                Restaurer
-              </button>
-            </>
-          )}
-
-          {step < 3 ? (
 
             <button
               type="button"
-              className="m1-create-btn"
-              disabled={!isValid()}
-              onClick={() => {
-
-                setStep(step + 1);
-
-                setMessage("");
-              }}
+              className="m1-secondary-btn"
+              onClick={saveDraft}
+              disabled={saving}
             >
 
-              Suivant
+              <Save size={18} />
 
-              <ArrowRight size={18} />
+              {saving
+                ? "Enregistrement..."
+                : "Enregistrer le brouillon"}
 
             </button>
 
-          ) : (
+            {step < 3 ? (
 
-            <button
-              type="button"
-              className="m1-create-btn"
-              onClick={submitEvent} disabled={saving}
-            >
+              <button
+                type="button"
+                className="m1-create-btn"
+                disabled={!isValid() || saving}
+                onClick={() => {
 
-              <Send size={18} />
+                  setStep(previous => previous + 1);
+                  setMessage("");
 
-              {isEditing ? "Soumettre à nouveau" : "Soumettre à N2"}
+                }}
+              >
 
-            </button>
+                Suivant
+                <ArrowRight size={18} />
 
-          )}
+              </button>
 
-        </div>
+            ) : (
+
+              <button
+                type="button"
+                className="m1-create-btn"
+                onClick={editingEvent?.id ? submitEvent : saveDraft}
+                disabled={saving || (Boolean(editingEvent?.id) && savedDocuments.length === 0)}
+              >
+
+                <Send size={18} />
+
+                {!editingEvent?.id ? "Enregistrer pour ajouter les documents" : saving
+                  ? "Transmission..."
+                  : isEditing &&
+                    editingEvent.status?.startsWith("Refusé")
+                    ? "Soumettre à nouveau"
+                    : firstLevel ? `Soumettre à ${firstLevel}` : "Soumettre le dossier"}
+
+              </button>
+
+            )}
+
+          </div>
+
+        </fieldset>
 
       </form>
 
     </section>
+
   );
+
 }
 
 export default CreateEvent;

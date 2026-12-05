@@ -1,7 +1,7 @@
-
 import {
   LayoutDashboard,
   CalendarDays,
+  CalendarRange,
   SquarePlus,
   Users,
   Bell,
@@ -83,6 +83,17 @@ function Sidebar({ page, setPage, user }) {
         >
           <SquarePlus size={20} />
           Créer un événement
+        </button>
+
+        {/* EV04 - AGENDA SCIENTIFIQUE */}
+
+        <button
+          type="button"
+          className={page === "agenda" ? "active" : ""}
+          onClick={() => setPage("agenda")}
+        >
+          <CalendarRange size={20} />
+          Agenda scientifique
         </button>
 
         <button

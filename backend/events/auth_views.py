@@ -1,4 +1,3 @@
-
 import json
 
 from django.contrib.auth import authenticate, login, logout
@@ -16,7 +15,10 @@ from django.views.decorators.http import require_GET, require_POST
 
 def has_m1_access(user):
 
-    allowed_roles = ["A2", "N4", "N2", "N3"]
+    if not user.is_authenticated or not user.is_active:
+        return False
+
+    allowed_roles = ["A2", "N1", "N2", "N3", "N4"]
 
     has_role = user.groups.filter(
         name__in=allowed_roles
@@ -24,7 +26,7 @@ def has_m1_access(user):
 
     has_invitation = user.committee_memberships.exists()
 
-    return user.is_active and (has_role or has_invitation)
+    return has_role or has_invitation
 
 
 # ==========================================
@@ -38,6 +40,10 @@ def get_user_data(user):
     )
 
     profile = getattr(user, "profile", None)
+
+    institution = (
+        profile.institution if profile else None
+    )
 
     return {
         "id": user.id,
@@ -59,9 +65,15 @@ def get_user_data(user):
         ),
 
         "institution": (
-            profile.institution.name
-            if profile and profile.institution
-            else ""
+            institution.name if institution else ""
+        ),
+
+        "institution_id": (
+            institution.id if institution else None
+        ),
+
+        "institution_type": (
+            institution.type if institution else None
         ),
     }
 
@@ -123,8 +135,8 @@ def m1_login(request):
             "error": "Identifiant ou mot de passe incorrect."
         }, status=401)
 
-    # Autoriser les rôles administratifs,
-    # les organisateurs et les chercheurs invités.
+    # Autoriser les organisateurs, les responsables
+    # N1, N2, N3, N4 et les chercheurs invités.
 
     if not has_m1_access(user):
 

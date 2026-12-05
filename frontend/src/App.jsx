@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 
 import {
@@ -9,6 +8,8 @@ import {
   Building2,
   Landmark,
   Globe,
+  FlaskConical,
+  Network,
 } from "lucide-react";
 
 // M2 — Pages publiques
@@ -18,6 +19,7 @@ import PublicEventDetails from "./modules/M2/PublicEventDetails";
 // M1 — Espaces privés
 import ActivateAccount from "./modules/M1/ActivateAccount";
 import Dashboard from "./modules/M1/Dashboard";
+import FirstLevelValidation from "./modules/M1/FirstLevelValidation";
 import N2Validation from "./modules/M1/N2Validation";
 import N3Validation from "./modules/M1/N3Validation";
 import Login from "./modules/M1/Login";
@@ -59,8 +61,6 @@ function App() {
   // ==========================================
 
   useEffect(() => {
-    // Pas de connexion obligatoire pour M2
-    // ni pour l'activation externe.
 
     if (invitationToken || isPublicPage) {
       setLoading(false);
@@ -96,6 +96,7 @@ function App() {
     return () => {
       active = false;
     };
+
   }, [invitationToken, isPublicPage]);
 
   // ==========================================
@@ -113,6 +114,7 @@ function App() {
   // ==========================================
 
   async function handleLogout() {
+
     if (loggingOut) return;
 
     setLoggingOut(true);
@@ -123,10 +125,15 @@ function App() {
       setUser(null);
       setActiveSpace("");
       setError("");
+
     } catch (err) {
+
       setError(err.message);
+
     } finally {
+
       setLoggingOut(false);
+
     }
   }
 
@@ -141,10 +148,11 @@ function App() {
   }
 
   // ==========================================
-  // M2 — DÉTAIL PUBLIC D'UNE MANIFESTATION
+  // DÉTAIL PUBLIC D'UNE MANIFESTATION
   // ==========================================
 
   if (params.has("publicEvent")) {
+
     if (!publicEventSlug) {
       return <PublicEvents />;
     }
@@ -155,7 +163,7 @@ function App() {
   }
 
   // ==========================================
-  // M2 — CATALOGUE PUBLIC
+  // CATALOGUE PUBLIC
   // ==========================================
 
   if (isPublicEvents) {
@@ -169,11 +177,13 @@ function App() {
   if (loading) {
     return (
       <div className="m1-session-loading">
+
         <div className="m1-loading-spinner" />
 
         <h3>ScienceHub</h3>
 
         <p>Chargement de votre espace...</p>
+
       </div>
     );
   }
@@ -201,7 +211,9 @@ function App() {
             className="m1-space-button"
           >
             <Globe size={18} />
+
             Manifestations publiques
+
           </a>
         </div>
 
@@ -211,15 +223,30 @@ function App() {
   }
 
   // ==========================================
-  // ESPACES AUTORISÉS
+  // ESPACES AUTORISÉS — RBAC
   // ==========================================
 
-  const roles = user.roles || [];
+  const roles = Array.isArray(user.roles)
+    ? user.roles
+    : [];
+
   const spaces = [];
 
-  // Rectorat
+  const institutionType = user.institution_type;
+  const isInternal = user.is_external === false && Boolean(user.institution_id);
+  const hasInternalInstitution = isInternal && [
+    "UNIVERSITY", "FACULTY", "DEPARTMENT", "LABORATORY"
+  ].includes(institutionType);
 
-  if (roles.includes("N3")) {
+  // ==========================================
+  // N3 — RECTORAT
+  // ==========================================
+
+  if (
+    isInternal &&
+    roles.includes("N3") &&
+    institutionType === "UNIVERSITY"
+  ) {
     spaces.push({
       id: "N3",
       label: "Rectorat — N3",
@@ -228,9 +255,15 @@ function App() {
     });
   }
 
-  // Faculté
+  // ==========================================
+  // N2 — FACULTÉ
+  // ==========================================
 
-  if (roles.includes("N2")) {
+  if (
+    isInternal &&
+    roles.includes("N2") &&
+    institutionType === "FACULTY"
+  ) {
     spaces.push({
       id: "N2",
       label: "Faculté — N2",
@@ -239,12 +272,67 @@ function App() {
     });
   }
 
-  // Organisateur
+  // ==========================================
+  // N1 — DÉPARTEMENT
+  // ==========================================
 
   if (
-    roles.includes("A2") ||
-    roles.includes("N4")
+    isInternal &&
+    roles.includes("N1") &&
+    institutionType === "DEPARTMENT"
   ) {
+    spaces.push({
+      id: "N1",
+      label: "Département — N1",
+      icon: Network,
+      component: (
+        <FirstLevelValidation
+          key="N1"
+          level="N1"
+        />
+      ),
+    });
+  }
+
+  // ==========================================
+  // N4 — LABORATOIRE
+  // ==========================================
+
+  if (
+    isInternal &&
+    roles.includes("N4") &&
+    institutionType === "LABORATORY"
+  ) {
+    spaces.push({
+      id: "N4",
+      label: "Laboratoire — N4",
+      icon: FlaskConical,
+      component: (
+        <FirstLevelValidation
+          key="N4"
+          level="N4"
+        />
+      ),
+    });
+  }
+
+  // ==========================================
+  // ESPACE ORGANISATEUR
+  // ==========================================
+
+  const organizerRoles = [
+    "A2",
+    "N1",
+    "N2",
+    "N3",
+    "N4",
+  ];
+
+  const canOrganize = hasInternalInstitution && organizerRoles.some(
+    (role) => roles.includes(role)
+  );
+
+  if (canOrganize) {
     spaces.push({
       id: "ORGANIZER",
       label: "Organisateur",
@@ -253,7 +341,9 @@ function App() {
     });
   }
 
-  // Chercheur interne ou externe
+  // ==========================================
+  // ESPACE CHERCHEUR
+  // ==========================================
 
   if (user.has_committee_access) {
     spaces.push({
@@ -263,6 +353,10 @@ function App() {
       component: <ResearcherSpace user={user} />,
     });
   }
+
+  // ==========================================
+  // ESPACE ACTUEL
+  // ==========================================
 
   const currentSpace =
     spaces.find(
@@ -282,6 +376,7 @@ function App() {
           <UserCircle size={32} />
 
           <div>
+
             <strong>{user.full_name}</strong>
 
             <small>
@@ -292,6 +387,7 @@ function App() {
             {user.institution && (
               <small>{user.institution}</small>
             )}
+
           </div>
 
         </div>
@@ -302,8 +398,10 @@ function App() {
           className="m1-space-switcher"
           aria-label="Espaces disponibles"
         >
+
           {spaces.length > 1 &&
             spaces.map((space) => {
+
               const Icon = space.icon;
 
               return (
@@ -322,23 +420,28 @@ function App() {
                     setActiveSpace(space.id)
                   }
                 >
+
                   <Icon size={18} />
 
                   {space.label}
+
                 </button>
               );
             })}
 
-          {/* Accès au catalogue M2 */}
+          {/* Accès au catalogue public */}
 
           <a
             href="/?publicEvents=1"
             className="m1-space-button"
           >
+
             <Globe size={18} />
 
             Manifestations publiques
+
           </a>
+
         </nav>
 
         {/* Déconnexion */}
@@ -349,11 +452,13 @@ function App() {
           onClick={handleLogout}
           disabled={loggingOut}
         >
+
           <LogOut size={18} />
 
           {loggingOut
             ? "Déconnexion..."
             : "Déconnexion"}
+
         </button>
 
       </div>
@@ -368,8 +473,11 @@ function App() {
       )}
 
       {currentSpace ? (
+
         currentSpace.component
+
       ) : (
+
         <div className="m1-access-denied">
 
           <UserCircle size={50} />
@@ -383,7 +491,9 @@ function App() {
           </p>
 
         </div>
+
       )}
+
     </>
   );
 }

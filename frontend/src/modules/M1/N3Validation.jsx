@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import {
   FileText,
@@ -9,9 +8,14 @@ import {
   XCircle,
   RefreshCw,
   Building2,
+  Eye,
+  ChevronUp,
+  AlertTriangle,
 } from "lucide-react";
 
 import { getN3Events, decideN3Event } from "./api.js";
+import DocumentUpload from "./DocumentUpload";
+import OverlapWarning from "./OverlapWarning";
 import "./M1.css";
 
 function N3Validation() {
@@ -22,6 +26,7 @@ function N3Validation() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const [expandedId, setExpandedId] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [decision, setDecision] = useState("");
   const [comment, setComment] = useState("");
@@ -55,15 +60,21 @@ function N3Validation() {
   );
 
   function formatBudget(value) {
-    return Number(value || 0).toLocaleString("fr-DZ") + " DA";
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return "Non renseigné";
+    return Number(value).toLocaleString("fr-DZ") + " DA";
   }
 
   function formatDate(value) {
-    if (!value) return "Non définie";
+    if (!value || !Number.isFinite(Date.parse(value))) return "Non définie";
 
     return new Date(value).toLocaleDateString("fr-FR", {
       timeZone: "Africa/Algiers",
     });
+  }
+
+  function formatTimestamp(value) {
+    if (!value || !Number.isFinite(Date.parse(value))) return "Non renseignée";
+    return new Date(value).toLocaleString("fr-FR", { timeZone: "Africa/Algiers" });
   }
 
   // Ouvrir le formulaire de décision
@@ -95,14 +106,18 @@ function N3Validation() {
 
     setError("");
 
-    if (decision === "REJECTED" && !comment.trim()) {
-      setError("Le motif du refus est obligatoire.");
+    if (!comment.trim()) {
+      setError(decision === "REJECTED" ? "Le motif du refus est obligatoire." : "L’avis motivé du rectorat est obligatoire.");
       return;
     }
 
     if (decision === "APPROVED") {
+      if (!Array.isArray(selectedEvent.validation_route) || selectedEvent.validation_route.at(-1) !== "N3") {
+        setError("Circuit de validation non configuré.");
+        return;
+      }
       if (
-        String(budget).trim() === "" ||
+        !/^\d{1,12}(\.\d{1,2})?$/.test(String(budget).trim()) ||
         !Number.isFinite(Number(budget)) ||
         Number(budget) < 0
       ) {
@@ -123,8 +138,8 @@ function N3Validation() {
         selectedEvent.id,
         decision,
         comment.trim(),
-        String(budget),
-        budgetCode.trim()
+        decision === "APPROVED" ? String(budget) : "",
+        decision === "APPROVED" ? budgetCode.trim() : ""
       );
 
       // Retirer le dossier traité de la liste
@@ -134,7 +149,8 @@ function N3Validation() {
         )
       );
 
-      setSuccess(response.message);
+      setSuccess(response.message || "Décision enregistrée avec succès.");
+      setExpandedId(null);
 
       setSelectedEvent(null);
       setDecision("");
@@ -227,7 +243,7 @@ function N3Validation() {
           <FileText size={45} />
           <h3>Aucun dossier en attente</h3>
           <p>
-            Les manifestations acceptées par N2
+            Les manifestations transmises au rectorat
             apparaîtront ici automatiquement
             lors de l'actualisation.
           </p>
@@ -237,7 +253,17 @@ function N3Validation() {
       {/* Liste des manifestations */}
       <div className="n3-events">
 
-        {events.map((event) => (
+        {!loading && events.map((event) => {
+          const history = [...(event.validations || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+          const opinion = history.find(v => v.level === "N2" && v.decision === "APPROVED" && event.submitted_at && Date.parse(v.created_at) >= Date.parse(event.submitted_at));
+          const route = Array.isArray(event.validation_route) ? event.validation_route : [];
+          const direct = route.length === 1 && route[0] === "N3";
+          const currentHistory = history.filter(v => event.submitted_at && Date.parse(v.created_at) >= Date.parse(event.submitted_at));
+          const previousHistory = history.filter(v => !currentHistory.includes(v));
+          const expanded = expandedId === event.id;
+          const calendar = [["Ouverture des soumissions", event.submission_start], ["Clôture des soumissions", event.submission_deadline], ["Fin des évaluations", event.review_deadline], ["Notification aux auteurs", event.notification_date]];
+          const hasCall = calendar.some(([, value]) => Boolean(value)) || Boolean(event.submission_instructions?.trim());
+          return (
           <article
             className="n3-event-card"
             key={event.id}
@@ -246,7 +272,7 @@ function N3Validation() {
             <div className="n3-card-top">
               <span className="n3-badge">
                 <CheckCircle size={15} />
-                Acceptée N2
+                {direct ? "Circuit direct N3" : opinion ? "Acceptée N2" : "Circuit à vérifier"}
               </span>
 
               <span>
@@ -281,12 +307,76 @@ function N3Validation() {
 
             </div>
 
+            {event.overlap?.has_conflict === true && (
+              <div className="n2-smart-alert">
+                <AlertTriangle size={18} />
+                <div><strong>Chevauchement de manifestations</strong><p>Observation non bloquante · RG15</p></div>
+              </div>
+            )}
+
             <div className="n3-objectives">
               <h4>Objectifs scientifiques</h4>
               <p>{event.objectives}</p>
             </div>
 
-            <div className="n3-objectives"><h4>Avis N2</h4><p>{event.validations?.find(v=>v.level === "N2")?.comment || "Non renseigné"}</p><h4>Ressources N2</h4><p>{event.validations?.find(v=>v.level === "N2")?.allocated_resources || "Non renseignées"}</p></div>
+            <div className="n3-objectives">
+              <h4>Dernier avis N2</h4>
+              {opinion ? <>
+                <p><strong>{opinion.decision === "APPROVED" ? "Avis favorable" : "Refus"}</strong> — {formatTimestamp(opinion.created_at)}</p>
+                <p>Validateur : {opinion.validator_name || "Non renseigné"}</p>
+                <p>{opinion.comment || "Aucun commentaire"}</p>
+                <h4>Ressources N2</h4>
+                <p>{opinion.allocated_resources || "Non renseignées"}</p>
+              </> : <p>{direct ? "Circuit direct : aucun avis N2 requis." : "Aucun avis N2 pour cette soumission : circuit à vérifier."}</p>}
+            </div>
+            <button type="button" className="n2-details-button" aria-expanded={expanded}
+              onClick={() => setExpandedId(expanded ? null : event.id)}>
+              {expanded ? <ChevronUp size={18} /> : <Eye size={18} />}
+              {expanded ? "Masquer les détails" : "Examiner le dossier complet"}
+            </button>
+            {expanded && <div className="n2-expanded-details">
+              <h4>Portée, format et circuit</h4>
+              <p>Portée : {event.scope_label || event.scope || "Non renseignée"}</p>
+              <p>Format : {event.format_label || event.format || "Non renseigné"}</p>
+              <p>Circuit : {route.length ? route.join(" → ") : "Non configuré"}</p>
+              <p>Délai minimal : {event.minimum_submission_days != null ? `${event.minimum_submission_days} jours` : "Non renseigné"}</p>
+              <h4>Budget prévisionnel détaillé</h4>
+              {Array.isArray(event.budget_items) && event.budget_items.length ? event.budget_items.map((item, index) => <div className="n2-theme-item" key={item.id ?? index}><strong>{item.label}</strong><p>{formatBudget(item.amount)}</p></div>) : <p>Aucun poste renseigné.</p>}
+              <h4>Description</h4>
+              <p>{event.description || "Aucune description complémentaire."}</p>
+              <DocumentUpload eventId={event.id} readOnly={true} />
+               {event.scope !== "LOCAL" && (
+                 <OverlapWarning result={event.overlap ?? null} />
+               )}
+              <h4>Thématiques scientifiques</h4>
+              {event.themes?.length ? event.themes.map(theme => (
+                <div className="n2-theme-item" key={theme.id}>
+                  <strong>{theme.name}</strong>
+                  {theme.description && <p>{theme.description}</p>}
+                </div>
+              )) : <p>Aucune thématique renseignée.</p>}
+              <h4>Calendrier scientifique</h4>
+              {hasCall ? <>
+                <div className="n2-calendar-grid">
+                  {calendar.map(([label, value]) => <div className="n2-calendar-item" key={label}>
+                    <small>{label}</small><p>{formatDate(value)}</p>
+                  </div>)}
+                </div>
+                <h4>Instructions aux auteurs</h4>
+                <p className="n2-author-instructions">{event.submission_instructions || "Non renseignées"}</p>
+              </> : <p>Aucun appel à communications renseigné.</p>}
+              <h4>Historique de la soumission actuelle</h4>
+              {currentHistory.length ? currentHistory.map(item => <div className="n2-history-item" key={item.id}>
+                <strong>{item.level} — {item.decision === "APPROVED" ? "Approuvé" : "Refusé"}</strong>
+                <small>{formatTimestamp(item.created_at)}</small>
+                <p>Validateur : {item.validator_name || "Non renseigné"}</p>
+                <p>{item.comment || "Aucun commentaire"}</p>
+                {item.allocated_resources && <p>Ressources : {item.allocated_resources}</p>}
+                {item.allocated_budget != null && <p>Budget accordé : {formatBudget(item.allocated_budget)}</p>}
+                {item.budget_code && <p>Code budgétaire : {item.budget_code}</p>}
+              </div>) : <p>Aucune décision pour cette soumission.</p>}
+              {previousHistory.length > 0 && <details><summary>Anciennes décisions ({previousHistory.length})</summary>{previousHistory.map(item => <div className="n2-history-item" key={item.id}><strong>{item.level} — {item.decision === "APPROVED" ? "Approuvé" : "Refusé"}</strong><small>{formatTimestamp(item.created_at)}</small><p>Validateur : {item.validator_name || "Non renseigné"}</p><p>{item.comment || "Aucun commentaire"}</p>{item.allocated_resources && <p>Ressources : {item.allocated_resources}</p>}{item.allocated_budget != null && <p>Budget accordé : {formatBudget(item.allocated_budget)}</p>}{item.budget_code && <p>Code budgétaire : {item.budget_code}</p>}</div>)}</details>}
+            </div>}
             <div className="n3-budget-box">
               <Wallet size={25} />
 
@@ -325,7 +415,8 @@ function N3Validation() {
             </div>
 
           </article>
-        ))}
+          );
+        })}
 
       </div>
 
@@ -335,6 +426,7 @@ function N3Validation() {
 
           <div
             className="n3-modal"
+            style={{ maxHeight: "90vh", overflowY: "auto" }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="n3-modal-title"
@@ -347,6 +439,11 @@ function N3Validation() {
             </h2>
 
             <p>{selectedEvent.title}</p>
+
+            <DocumentUpload eventId={selectedEvent.id} readOnly={true} />
+            {selectedEvent.scope !== "LOCAL" && (
+              <OverlapWarning result={selectedEvent.overlap ?? null} />
+            )}
 
             {decision === "APPROVED" && (
               <>
@@ -402,7 +499,7 @@ function N3Validation() {
             <label htmlFor="n3-comment">
               {decision === "REJECTED"
                 ? "Motif du refus *"
-                : "Commentaire du rectorat"}
+                : "Avis motivé du rectorat *"}
             </label>
 
             <textarea
@@ -444,7 +541,7 @@ function N3Validation() {
                     : "n3-reject"
                 }
                 onClick={confirmDecision}
-                disabled={saving}
+                disabled={saving || !comment.trim()}
               >
                 {saving
                   ? "Enregistrement..."
