@@ -117,16 +117,16 @@ Voir [docs/schema.md](docs/schema.md).
 - **Lettre d'invitation (visa)** : PDF disponible après paiement, depuis la page de confirmation de la passerelle ; à signer par l'organisateur.
 - **Annulation et remboursement simulé** : le participant retrouve son inscription par sa référence (page « Mon inscription »), la consulte et l'annule tant que l'événement n'a pas commencé et qu'il n'est pas pointé. L'inscription annulée n'est plus valable (badge, pointage, vérification et attestation refusés), le montant à rembourser est enregistré (le virement se fait hors plateforme), la place libérée est proposée à la liste d'attente et un e-mail est envoyé.
 - **Hébergement en résidence universitaire** : l'organisateur crée des hébergements avec un nombre de places ; le participant payé et en présentiel en réserve un, change ou le libère ; quota respecté même en cas de demandes simultanées ; une annulation libère la place ; export CSV des hébergés.
-- **Clôture de l'édition** : livre d'actes (versions finales des communications retenues), rapport final (bilans participatif, financier et scientifique), archive ZIP avec empreinte sha256 de chaque fichier, puis dépôt simulé à la BIB et indexation simulée à l'ASJP (dans cet ordre, sans doublon, réservés à l'organisateur).
+- **Éditions et clôture** : livre d'actes (versions finales des communications retenues), rapport final (bilans participatif, financier et scientifique), archive ZIP avec empreinte sha256 de chaque fichier, puis dépôt simulé à la BIB et indexation simulée à l'ASJP (dans cet ordre, sans doublon, réservés à l'organisateur).
 
-## Guide de démonstration (inscriptions, paiement, clôture)
+## Guide de démonstration (inscriptions, paiement, éditions)
 
 Comptes : voir le tableau « Comptes de démonstration » plus haut (`etudiant` pour le parcours participant, `enseignant` ou `dir.labo` pour l'organisateur).
 
 **Parcours participant**
 
 1. `/inscription` : choisir une manifestation, une catégorie et le mode (présentiel ou en ligne, tarif selon la catégorie), cocher le consentement, valider.
-2. Paiement sur la passerelle SATIM simulée : toute carte à 16 chiffres est acceptée ; **4000 0000 0000 0002 est refusée**. Aucun numéro de carte n'est conservé.
+2. Paiement sur la passerelle SATIM simulée : toute carte à 16 chiffres est acceptée ; **4000 0000 0000 0002 est refusée**. La page de paiement affiche cette indication de test seulement en mode DEBUG : sur un site déployé, c'est ce guide qui la donne au jury. Aucun numéro de carte n'est conservé.
 3. Reçu et badge (PDF avec QR vérifiable) téléchargeables après paiement.
 4. `/mon-inscription` (avec la référence) : statut, reçu, badge, réservation d'hébergement, annulation avec remboursement simulé.
 5. Manifestation pleine : inscription en liste d'attente, place proposée dès qu'une annulation en libère une.
@@ -134,7 +134,7 @@ Comptes : voir le tableau « Comptes de démonstration » plus haut (`etudiant` 
 **Parcours organisateur** (tableaux de bord, colonne « Participants »)
 
 - CSV, liste PDF, feuille d'émargement, pointage (QR du badge).
-- Bouton **Clôture** : rapport final, livre d'actes, archive ZIP, dépôts BIB puis ASJP, création des hébergements et export des hébergés.
+- Bouton **Éditions** : programme, livre des résumés, listes de participants et émargement ; après l'événement, rapport final, livre d'actes, archive ZIP, dépôts BIB puis ASJP ; création des hébergements et export des hébergés.
 - Attestations (participation, évaluateur, comité, bénévole) vérifiables par QR.
 
 **Limites assumées** : paiement par carte CIB uniquement via la passerelle simulée ; remboursement simulé (montant enregistré, versement hors plateforme) ; dépôts BIB et ASJP simulés ; les dépenses réelles ne sont pas saisies dans la plateforme (le bilan financier compare budget prévisionnel et recettes).

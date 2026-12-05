@@ -105,7 +105,7 @@ const exportColumn = [
       <a className="tb-btn" href={`${API}/payments/ats/events/${r.id}/export/`}>CSV</a>
       <a className="tb-btn" href={`${API}/programs/events/${r.id}/participants.pdf`}>Liste PDF</a>
       <a className="tb-btn" href={`${API}/programs/events/${r.id}/emargement.pdf`}>Émargement</a>
-      <Link className="tb-btn" to={`/archivage/${r.id}`}>Clôture</Link>
+      <Link className="tb-btn" to={`/archivage/${r.id}`}>Éditions</Link>
     </div>
   ),
 ]

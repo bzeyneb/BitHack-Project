@@ -137,11 +137,11 @@ export default function Archivage() {
 
   return (
     <section className="tb-page">
-      <h1>Clôture et archivage</h1>
-      <p>Documents de fin de manifestation et dépôt des actes.</p>
+      <h1>Éditions</h1>
+      <p>Documents de la manifestation, dépôt des actes et hébergement.</p>
       {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
 
-      <h2>Documents</h2>
+      <h2>Avant et pendant l&apos;événement</h2>
       <div className="tb-links">
         {data?.slug && (
           <>
@@ -149,6 +149,13 @@ export default function Archivage() {
             <a className="tb-btn" href={`${API}/programs/public/${data.slug}/resumes.pdf`}>Livre des résumés</a>
           </>
         )}
+        <a className="tb-btn" href={`${API}/programs/events/${id}/participants.pdf`}>Liste des participants (PDF)</a>
+        <a className="tb-btn" href={`${API}/payments/ats/events/${id}/export/`}>Liste des participants (CSV)</a>
+        <a className="tb-btn" href={`${API}/programs/events/${id}/emargement.pdf`}>Feuille d&apos;émargement</a>
+      </div>
+
+      <h2>Après l&apos;événement</h2>
+      <div className="tb-links">
         <a className="tb-btn" href={`${base}/rapport-final.pdf`}>Rapport final</a>
         <a className="tb-btn" href={`${base}/livre-actes.pdf`}>Livre d&apos;actes</a>
         <a className="tb-btn" href={`${base}/archive.zip`}>Archive complète (ZIP)</a>
@@ -180,7 +187,7 @@ export default function Archivage() {
         })}
       </div>
       <Hebergements base={base} />
-      <p style={{ marginTop: 16 }}><Link to="/dashboards">← Retour aux tableaux de bord</Link></p>
+      <p style={{ marginTop: 16 }}><Link to="/tableaux-de-bord">← Retour aux tableaux de bord</Link></p>
     </section>
   )
 }
