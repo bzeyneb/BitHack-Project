@@ -1,10 +1,8 @@
 import csv
-import io
 import json
 import os
 from functools import wraps
 
-import qrcode
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -14,12 +12,10 @@ from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen import canvas
+from reportlab.platypus import Spacer
 
 from events.models import Event, OrganisationMember
+from documents import pdfkit
 from documents.models import Attendance, Attestation, Document
 from registrations.models import RegistrationCategory, Registration, Payment
 from .online import join_url
@@ -292,69 +288,35 @@ def receipt(request, reference):
     if payment is None:
         return JsonResponse({"error": "Aucun paiement reussi"}, status=404)
 
-    width, height = A4
-    buffer = io.BytesIO()
-    c = canvas.Canvas(buffer, pagesize=A4)
-
-    # Bandeau de titre
-    c.setFillColor(colors.HexColor("#1a6103"))
-    c.rect(0, height - 110, width, 110, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 24)
-    c.drawString(50, height - 60, "RECU DE PAIEMENT")
-    c.setFont("Helvetica", 12)
-    c.drawString(50, height - 85, reg.event.title)
-
-    # Cadre des informations
-    c.setStrokeColor(colors.HexColor("#c9ced6"))
-    c.roundRect(50, height - 420, width - 100, 270, 10, fill=0, stroke=1)
-
-    lignes = [
-        ("Evenement", reg.event.title),
-        ("Participant", reg.full_name),
-        ("Email", reg.email),
-        ("Categorie", reg.category.get_name_display()),
-        ("Montant", f"{payment.amount} DA"),
-        ("Date", f"{payment.confirmed_at:%d/%m/%Y %H:%M}"),
-        ("Transaction", str(payment.transaction_ref)),
-    ]
-    y = height - 185
-    for label, valeur in lignes:
-        c.setFillColor(colors.HexColor("#6b7280"))
-        c.setFont("Helvetica", 10)
-        c.drawString(70, y, label.upper())
-        c.setFillColor(colors.black)
-        c.setFont("Helvetica-Bold", 12)
-        c.drawString(70, y - 16, valeur)
-        y -= 36
-
-    # Statut
-    c.setFillColor(colors.HexColor("#16a34a"))
-    c.roundRect(50, height - 485, 90, 30, 8, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 13)
-    c.drawCentredString(95, height - 475, "PAYÉ")
-
-    # QR Code de verification (page publique)
     frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
-    qr_img = qrcode.make(
-        f"{frontend}/verifier-inscription/{reg.reference}", border=1)
-    qr_buffer = io.BytesIO()
-    qr_img.save(qr_buffer, format="PNG")
-    qr_buffer.seek(0)
-    c.setFillColor(colors.white)
-    c.setStrokeColor(colors.HexColor("#c9ced6"))
-    c.roundRect(width - 190, height - 585, 140, 140, 8, fill=1, stroke=1)
-    c.drawImage(
-        ImageReader(qr_buffer), width - 182, height - 577, width=124, height=124
+    story = [
+        pdfkit.Pill("PAYÉ"),
+        Spacer(1, 12),
+        pdfkit.P("MONTANT RÉGLÉ", "label"),
+        pdfkit.P(f"{payment.amount} DA", "amount"),
+        Spacer(1, 12),
+        pdfkit.card([
+            ("Événement", reg.event.title),
+            ("Participant", reg.full_name),
+            ("E-mail", reg.email),
+            ("Catégorie", reg.category.get_name_display()),
+            ("Date du paiement", pdfkit.when(payment.confirmed_at)),
+            ("Transaction", str(payment.transaction_ref)),
+        ]),
+        Spacer(1, 20),
+        pdfkit.QrBlock(
+            f"{frontend}/verifier-inscription/{reg.reference}",
+            "Vérifier ce reçu",
+            "Scannez ce code pour contrôler en ligne la validité de l'inscription.",
+        ),
+        Spacer(1, 18),
+        pdfkit.P("Paiement CIB simulé : aucune somme réelle n'est débitée.", "note"),
+    ]
+    content = pdfkit.build_document(
+        story, title="Reçu de paiement", kicker="Inscription",
+        subtitle=reg.event.title,
     )
-    c.setFillColor(colors.HexColor("#6b7280"))
-    c.setFont("Helvetica", 8)
-    c.drawCentredString(width - 120, height - 598, "Verifier ce recu")
-
-    c.save()
-    buffer.seek(0)
-    return HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    return HttpResponse(content, content_type="application/pdf")
 
 
 def verify(request, reference):
@@ -386,78 +348,7 @@ def badge(request, reference):
     frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
     url = f"{frontend}/verifier-inscription/{reg.reference}"
 
-    qr_img = qrcode.make(url, border=1)
-    qr_buffer = io.BytesIO()
-    qr_img.save(qr_buffer, format="PNG")
-    qr_buffer.seek(0)
-
-    W, H = 297, 420
-    buffer = io.BytesIO()
-    c = canvas.Canvas(buffer, pagesize=(W, H))
-
-    beige = colors.HexColor("#f3ead9")
-    beige_fonce = colors.HexColor("#f3ead9")
-    marine = colors.HexColor("#1f3a5f")
-    bleu = colors.HexColor("#3b6ea5")
-
-    # Fond marine
-    c.setFillColor(marine)
-    c.rect(0, 0, W, H, fill=1, stroke=0)
-
-    # Bandeau beige en haut
-    c.setFillColor(beige)
-    c.rect(0, H - 120, W, 120, fill=1, stroke=0)
-
-    # Fente du cordon
-    c.setFillColor(marine)
-    c.roundRect(W / 2 - 30, H - 26, 60, 10, 5, fill=1, stroke=0)
-
-    # Titre de l'evenement
-    c.setFillColor(marine)
-    c.setFont("Helvetica-Bold", 17)
-    c.drawCentredString(W / 2, H - 70, reg.event.title[:26])
-    c.setFillColor(bleu)
-    c.setFont("Helvetica", 10)
-    c.drawCentredString(W / 2, H - 92, "MANIFESTATION SCIENTIFIQUE")
-
-    # Nom du participant
-    c.setFillColor(beige)
-    c.setFont("Helvetica-Bold", 25)
-    c.drawCentredString(W / 2, H - 165, reg.full_name[:20])
-    c.setFillColor(beige_fonce)
-    c.setFont("Helvetica", 11)
-    c.drawCentredString(W / 2, H - 185, reg.email[:36])
-
-    # Trait decoratif
-    c.setStrokeColor(beige_fonce)
-    c.setLineWidth(2)
-    c.line(W / 2 - 25, H - 198, W / 2 + 25, H - 198)
-
-    # Role : rectangle ajuste au texte
-    role = reg.category.get_name_display().upper()
-    c.setFont("Helvetica-Bold", 16)
-    largeur_texte = c.stringWidth(role, "Helvetica-Bold", 16)
-    rect_w = largeur_texte + 40
-    c.setFillColor(beige_fonce)
-    c.roundRect((W - rect_w) / 2, H - 250, rect_w, 34, 6, fill=1, stroke=0)
-    c.setFillColor(marine)
-    c.drawCentredString(W / 2, H - 238, role)
-
-    # QR Code encadre (plus bas, sans chevauchement)
-    c.setFillColor(colors.white)
-    c.setStrokeColor(beige_fonce)
-    c.setLineWidth(3)
-    c.roundRect((W - 110) / 2, 45, 110, 110, 8, fill=1, stroke=1)
-    c.drawImage(ImageReader(qr_buffer), (W - 98) / 2, 51, width=98, height=98)
-
-    c.setFillColor(beige_fonce)
-    c.setFont("Helvetica", 8)
-    c.drawCentredString(
-        W / 2, 25, "Scanner le QR Code pour verifier l'inscription")
-
-    c.save()
-    buffer.seek(0)
-    return HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    return HttpResponse(pdfkit.badge_pdf(reg, url), content_type="application/pdf")
 
 
 # Authentification ATS via la session globale Django.
@@ -711,8 +602,6 @@ def attestation_ouverte(evenement):
 
 
 def certificate(request, reference):
-    from pathlib import Path
-
     try:
         reg = Registration.objects.get(reference=reference)
     except (Registration.DoesNotExist, ValueError):
@@ -740,65 +629,16 @@ def certificate(request, reference):
     frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
     url = f"{frontend}/verification/{doc.verification_code}"
 
-    qr_img = qrcode.make(url, border=1)
-    qr_buffer = io.BytesIO()
-    qr_img.save(qr_buffer, format="PNG")
-    qr_buffer.seek(0)
-
-    W, H = A4[1], A4[0]  # A4 paysage
-    buffer = io.BytesIO()
-    c = canvas.Canvas(buffer, pagesize=(W, H))
-
-    marine = colors.HexColor("#1f3a5f")
-    bleu = colors.HexColor("#3b6ea5")
-
-    # Fond et cadre : image Canva (sinon fond beige de secours)
-    fond = Path(__file__).resolve().parent / "assets" / "fond_attestation.png"
-    if fond.exists():
-        c.drawImage(str(fond), 0, 0, width=W, height=H)
-    else:
-        c.setFillColor(colors.HexColor("#f3ead9"))
-        c.rect(0, 0, W, H, fill=1, stroke=0)
-
-    # Titre
-    c.setFillColor(marine)
-    c.setFont("Helvetica-Bold", 34)
-    c.drawCentredString(W / 2, H - 140, "ATTESTATION DE PARTICIPATION")
-
-    c.setFillColor(bleu)
-    c.setFont("Helvetica", 14)
-    c.drawCentredString(W / 2, H - 190, "Il est certifie que")
-
-    # Nom
-    c.setFillColor(marine)
-    c.setFont("Helvetica-Bold", 30)
-    c.drawCentredString(W / 2, H - 245, reg.full_name[:40])
-
-    c.setFillColor(bleu)
-    c.setFont("Helvetica", 14)
-    c.drawCentredString(
-        W / 2, H - 290,
-        f"a participe en qualite de {reg.category.get_name_display().lower()} a"
+    content = pdfkit.certificate_pdf(
+        kind="de participation",
+        name=reg.full_name,
+        lead=(
+            f"a participé en qualité de "
+            f"« {reg.category.get_name_display()} » à"
+        ),
+        event=reg.event,
+        code=doc.verification_code,
+        url=url,
+        issued_at=doc.generated_at,
     )
-
-    # Evenement
-    c.setFillColor(marine)
-    c.setFont("Helvetica-Bold", 22)
-    c.drawCentredString(W / 2, H - 330, reg.event.title[:50])
-
-    # Date de delivrance
-    c.setFillColor(bleu)
-    c.setFont("Helvetica", 11)
-    c.drawString(140, 80, f"Delivree le {doc.generated_at:%d/%m/%Y}")
-
-    # QR Code de verification
-    c.setFillColor(colors.white)
-    c.roundRect(W - 180, 62, 100, 100, 6, fill=1, stroke=0)
-    c.drawImage(ImageReader(qr_buffer), W - 175, 67, width=90, height=90)
-    c.setFillColor(marine)
-    c.setFont("Helvetica", 8)
-    c.drawCentredString(W - 130, 50, "Verifier l'authenticite")
-
-    c.save()
-    buffer.seek(0)
-    return HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    return HttpResponse(content, content_type="application/pdf")

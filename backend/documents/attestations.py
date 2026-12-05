@@ -1,17 +1,12 @@
 """Delivrance des attestations (RG-11, D-03)."""
-import io
 import os
 
-import qrcode
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen import canvas
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -23,6 +18,7 @@ from programs.models import SessionCommunication
 from registrations.models import Registration
 from submissions.models import ReviewAssignment, Submission
 
+from . import pdfkit
 from .models import Attestation, Document
 
 
@@ -171,48 +167,27 @@ def pdf(request, code):
         is_revoked=False,
     )
     frontend = os.environ.get("FRONTEND_URL", settings.FRONTEND_URL).rstrip("/")
-    qr = io.BytesIO()
-    qrcode.make(
-        f"{frontend}/verification/{item.verification_code}", border=1
-    ).save(qr, format="PNG")
-    qr.seek(0)
-
-    width, height = landscape(A4)
-    buffer = io.BytesIO()
-    page = canvas.Canvas(buffer, pagesize=(width, height))
-    page.setFont("Helvetica-Bold", 28)
-    page.drawCentredString(
-        width / 2, height - 120,
-        f"ATTESTATION - {item.get_kind_display().upper()}",
+    kind, lead = {
+        Attestation.Kind.COMMUNICATION: (
+            "de communication", "a présenté la communication"),
+        Attestation.Kind.EVALUATOR: (
+            "d'évaluation scientifique",
+            "a rendu l'ensemble de ses évaluations scientifiques pour"),
+        Attestation.Kind.ORGANISATION: (
+            "d'organisation", "a été membre du comité d'organisation de"),
+        Attestation.Kind.VOLUNTEER: (
+            "de bénévolat", "a participé en tant que bénévole à"),
+    }.get(item.kind, (item.get_kind_display(), "a contribué à"))
+    content = pdfkit.certificate_pdf(
+        kind=kind,
+        name=item.full_name,
+        lead=lead,
+        subject=item.submission.title if item.submission else "",
+        event=item.event,
+        code=item.verification_code,
+        url=f"{frontend}/verification/{item.verification_code}",
+        issued_at=item.generated_at,
     )
-    page.setFont("Helvetica", 14)
-    page.drawCentredString(width / 2, height - 180, "Il est certifié que")
-    page.setFont("Helvetica-Bold", 26)
-    page.drawCentredString(width / 2, height - 225, item.full_name[:45])
-    page.setFont("Helvetica", 14)
-    if item.submission:
-        page.drawCentredString(
-            width / 2, height - 270, "a présenté la communication"
-        )
-        page.drawCentredString(
-            width / 2, height - 295, item.submission.title[:80]
-        )
-    else:
-        sentence = {
-            Attestation.Kind.EVALUATOR:
-                "a rendu l'ensemble de ses évaluations scientifiques",
-            Attestation.Kind.ORGANISATION:
-                "a été membre du comité d'organisation",
-            Attestation.Kind.VOLUNTEER: "a participé en tant que bénévole",
-        }.get(item.kind, "")
-        page.drawCentredString(width / 2, height - 270, sentence)
-    page.setFont("Helvetica-Bold", 16)
-    page.drawCentredString(width / 2, height - 345, item.event.title[:70])
-    page.drawImage(ImageReader(qr), width - 170, 50, width=110, height=110)
-    page.setFont("Helvetica", 9)
-    page.drawString(60, 60, f"Code : {item.verification_code}")
-    page.save()
-
-    response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    response = HttpResponse(content, content_type="application/pdf")
     response["Cache-Control"] = "private, no-store"
     return response

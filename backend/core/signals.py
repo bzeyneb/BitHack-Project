@@ -1,4 +1,5 @@
 """Evenements metier qui declenchent une notification."""
+from django.conf import settings
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -23,6 +24,15 @@ Kind = Notification.NotificationType
 
 
 User = get_user_model()
+
+
+def certificate_options(name, code):
+    return {
+        "name": name,
+        "details": [("Code de vérification", str(code))],
+        "action_url": f"{settings.FRONTEND_URL.rstrip('/')}/verification/{code}",
+        "action_label": "Vérifier mon attestation",
+    }
 
 
 @receiver(post_save, sender=Notification)
@@ -124,6 +134,20 @@ def payment_result(sender, instance, created, **kwargs):
         kind=Kind.PAYMENT,
         title=title,
         message=f"{registration.event.title} : {detail}",
+        name=registration.full_name,
+        details=[
+            ("Montant", f"{instance.amount} DA"),
+            ("Référence d'inscription", str(registration.reference)),
+        ],
+        action_url=(
+            f"{settings.FRONTEND_URL.rstrip('/')}"
+            f"/verifier-inscription/{registration.reference}"
+        ),
+        action_label=(
+            "Voir mon inscription"
+            if instance.status == Payment.Status.SUCCESS
+            else "Voir mon inscription en attente"
+        ),
     )
 
 
@@ -145,6 +169,7 @@ def certificate_available(sender, instance, created, **kwargs):
             f"est disponible. Code de vérification : "
             f"{instance.verification_code}"
         ),
+        **certificate_options(registration.full_name, instance.verification_code),
     )
 
 
@@ -162,6 +187,7 @@ def attestation_available(sender, instance, created, **kwargs):
             f"« {instance.event.title} ». Code de vérification : "
             f"{instance.verification_code}"
         ),
+        **certificate_options(instance.full_name, instance.verification_code),
     )
 
 
@@ -185,6 +211,7 @@ def co_authors_informed(sender, instance, update_fields, **kwargs):
             kind=Kind.DECISION,
             title=title,
             message=f"Communication « {instance.title} ».",
+            name=author.full_name,
         )
 
 
@@ -203,4 +230,7 @@ def remote_guest_receives_link(sender, instance, created, **kwargs):
             f"Session « {session.title} » de « {instance.event.title} ». "
             f"Lien visio : {session.meeting_url}"
         ),
+        name=instance.full_name,
+        action_url=session.meeting_url,
+        action_label="Rejoindre la visioconférence",
     )

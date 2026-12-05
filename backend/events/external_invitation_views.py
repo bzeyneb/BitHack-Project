@@ -1,6 +1,6 @@
 
 from django.conf import settings
-from django.core.mail import send_mail
+from core import emails
 from django.db import transaction, IntegrityError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -142,30 +142,25 @@ class ExternalInvitationViewSet(viewsets.ModelViewSet):
             f"Invitation scientifique — {event.title}"
         )
 
-        message = (
-            f"Bonjour {invitation.first_name} "
-            f"{invitation.last_name},\n\n"
-            f"Vous êtes invité à rejoindre le comité "
-            f"scientifique de la manifestation :\n"
-            f"{event.title}\n\n"
-            f"Rôle proposé : {invitation.get_role_display()}\n"
-            f"Institution : {invitation.institution_name}\n\n"
-            f"Pour répondre à cette invitation :\n"
-            f"{invitation_url}\n\n"
-            f"Ce lien est valable pendant 7 jours.\n\n"
-            f"Cordialement,\n"
-            f"L'équipe ScienceHub"
-        )
-
         try:
 
-            sent = send_mail(
+            sent = emails.build(
+                invitation.email,
                 subject,
-                message,
-                settings.DEFAULT_FROM_EMAIL,
-                [invitation.email],
-                fail_silently=False
-            )
+                (
+                    "Vous êtes invité à rejoindre le comité scientifique "
+                    f"de la manifestation « {event.title} »."
+                ),
+                template="invitation_externe",
+                event=event,
+                name=f"{invitation.first_name} {invitation.last_name}",
+                details=[
+                    ("Rôle proposé", invitation.get_role_display()),
+                    ("Institution", invitation.institution_name),
+                    ("Validité du lien", "7 jours"),
+                ],
+                action_url=invitation_url,
+            ).send(fail_silently=False)
 
             email_sent = sent == 1
 
