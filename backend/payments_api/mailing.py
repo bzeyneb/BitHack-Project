@@ -1,24 +1,37 @@
 """E-mails de l'application (recu, annulation, place liberee).
 
-Le backend d'envoi est celui de Django (console en developpement) ; un echec
-d'envoi ne doit jamais bloquer une inscription ou un paiement.
+Le backend d'envoi est celui de Django. En developpement (DEBUG) sans serveur SMTP
+configure, les e-mails s'affichent dans la console du serveur. Un echec d'envoi ne
+doit jamais bloquer une inscription ou un paiement.
 """
 
 import os
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 
 
 def _front():
     return os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 
 
+def _connexion():
+    sans_serveur = getattr(settings, "EMAIL_HOST", "localhost") in (
+        "", "localhost", "127.0.0.1")
+    if settings.DEBUG and sans_serveur and "locmem" not in settings.EMAIL_BACKEND:
+        return get_connection("django.core.mail.backends.console.EmailBackend")
+    return get_connection(fail_silently=True, timeout=5)
+
+
 def envoyer(sujet, corps, destinataire):
     try:
         send_mail(
-            sujet, corps, settings.DEFAULT_FROM_EMAIL, [
-                destinataire], fail_silently=True
+            sujet,
+            corps,
+            settings.DEFAULT_FROM_EMAIL,
+            [destinataire],
+            fail_silently=True,
+            connection=_connexion(),
         )
     except Exception:  # noqa: BLE001 - l'envoi ne doit jamais faire echouer la requete
         pass

@@ -68,7 +68,7 @@ export default function GererInscription({ data, onChange }) {
       onChange()
     })
 
-  const afficherHebergement = loge && loge.options.length > 0 && data.mode !== 'ONLINE'
+  const afficherHebergement = loge && data.mode !== 'ONLINE'
   const peutAnnuler = !data.present && !data.cancelled
 
   return (
@@ -76,7 +76,9 @@ export default function GererInscription({ data, onChange }) {
       {afficherHebergement && (
         <section style={boite} aria-label="Hébergement">
           <strong>Hébergement en résidence universitaire</strong>
-          {!loge.eligible ? (
+          {loge.options.length === 0 ? (
+            <p style={discret}>Hébergement non disponible pour cet événement.</p>
+          ) : !loge.eligible ? (
             <p style={discret}>{loge.reason}</p>
           ) : (
             <>

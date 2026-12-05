@@ -93,11 +93,18 @@ function MonInscription() {
       <span className={`statut ${classeStatut}`}>{libelleStatut}</span>
       <p className="reference">Référence : {data.reference}</p>
 
-      {data.cancelled && (
-        <p style={{ color: '#6b7280', fontSize: 14 }}>
-          Cette inscription a été annulée. Vous pouvez vous inscrire de nouveau si des
-          places sont disponibles.
-        </p>
+        {data.cancelled && (
+        <>
+          <p style={{ color: '#6b7280', fontSize: 14 }}>
+            Cette inscription a été annulée. Vous pouvez vous inscrire de nouveau si des
+            places sont disponibles.
+          </p>
+          {data.refund_amount && (
+            <p style={{ color: '#166534', fontSize: 14, fontWeight: 600 }}>
+              Remboursement de {data.refund_amount} DA : il sera effectué par l'organisation.
+            </p>
+          )}
+        </>
       )}
 
       {!data.cancelled && data.payment_status !== 'PAID' && (

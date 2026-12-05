@@ -103,9 +103,9 @@ export default function PaiementCarte({ reference, montant, onPaid }) {
         onChange={(e) => setCvv(e.target.value)}
       />
 
-      <p style={{ fontSize: 13, color: '#6b7280' }}>
+      {/* <p style={{ fontSize: 13, color: '#6b7280' }}>
         Simulation : la carte 4000 0000 0000 0002 est refusée, toute autre carte est acceptée.
-      </p>
+      </p> */}
 
       <button type="submit" disabled={enCours}>
         {enCours ? 'Paiement en cours…' : `Payer ${formaterPrix(montant)}`}

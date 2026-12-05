@@ -83,7 +83,8 @@ def limiter(nom, maximum, fenetre):
 def _tarif(category, mode):
     """Tarif de la categorie selon le mode (RG-09) : le tarif en ligne peut differer."""
     if mode == RegistrationInfo.Mode.ONLINE:
-        en_ligne = CategoryOnlinePrice.objects.filter(category=category).first()
+        en_ligne = CategoryOnlinePrice.objects.filter(
+            category=category).first()
         if en_ligne is not None:
             return en_ligne.price
     return category.price
@@ -448,6 +449,11 @@ def registration_status(request, reference):
             "certificate_available": present and attestation_ouverte(reg.event),
             "event_end": reg.event.end_date.isoformat() if reg.event.end_date else None,
             "cancelled": hasattr(reg, "cancellation"),
+            "refund_amount": (
+                str(reg.cancellation.refund_amount)
+                if hasattr(reg, "cancellation") and reg.cancellation.was_paid
+                else None
+            ),
         }
     )
 

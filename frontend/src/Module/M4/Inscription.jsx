@@ -217,9 +217,11 @@ function Inscription() {
               onChange={(e) => setCvv(e.target.value)}
             />
 
-            <p style={{ fontSize: 13, color: '#6b7280' }}>
-              Simulation : la carte 4000 0000 0000 0002 est refusée, toute autre carte est acceptée.
-            </p>
+            {import.meta.env.DEV && (
+              <p style={{ fontSize: 13, color: '#6b7280' }}>
+                Simulation : la carte 4000 0000 0000 0002 est refusée, toute autre carte est acceptée.
+              </p>
+            )}
 
             <button type="submit">Payer {formaterPrix(montant)}</button>
           </form>
