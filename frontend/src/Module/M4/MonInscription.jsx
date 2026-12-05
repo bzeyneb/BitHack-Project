@@ -218,13 +218,14 @@ function MonInscription() {
             </a>
           ) : (
             <>
-              <span
+              <a
                 className="lien-recu"
                 aria-disabled="true"
+                onClick={(e) => e.preventDefault()}
                 style={{ background: '#e2e8f0', color: '#64748b', cursor: 'not-allowed' }}
               >
                 Attestation (PDF)
-              </span>
+              </a>
               <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0' }}>
                 {data.present
                   ? finEvenement
