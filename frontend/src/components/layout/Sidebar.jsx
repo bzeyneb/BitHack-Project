@@ -1,6 +1,8 @@
 
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
+import useUnreadCount from '../../modules/notifications/useUnreadCount'
+import '../../modules/notifications/notifications.css'
 
 const publicLinks = [
   {
@@ -46,6 +48,8 @@ const iconPaths = {
   scan: 'M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M3 12h18',
 
   graduation: 'M2 9 12 4l10 5-10 5z M6 11v6c4 3 8 3 12 0v-6',
+
+  bell: 'M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3z M10 20h4',
 
   calendar: 'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M7 14h2 M12 14h2 M7 17h2',
 
@@ -100,6 +104,11 @@ function NavigationGroup({
         >
           <SidebarIcon name={link.icon} />
           <span>{link.label}</span>
+          {link.badge > 0 && (
+            <span className="notif-badge" aria-label={`${link.badge} non lues`}>
+              {link.badge}
+            </span>
+          )}
         </NavLink>
       ))}
 
@@ -121,10 +130,30 @@ export default function Sidebar({
   } = useAuth()
 
   const navigate = useNavigate()
+  const unread = useUnreadCount(user?.id)
 
   // Espaces disponibles selon les permissions
 
   const workspaceLinks = [
+    {
+      to: '/notifications',
+      label: 'Notifications',
+      icon: 'bell',
+      badge: unread,
+      allowed: Boolean(user),
+    },
+    {
+      to: '/tableaux-de-bord',
+      label: 'Tableaux de bord',
+      icon: 'building',
+      allowed: hasRole('A2', 'N1', 'N2', 'N3', 'N4'),
+    },
+    {
+      to: '/attestations',
+      label: 'Mes attestations',
+      icon: 'shield',
+      allowed: Boolean(user),
+    },
     {
       to: '/auteur',
       label: 'Mes communications',
@@ -251,6 +280,15 @@ export default function Sidebar({
                 </span>
               </button>
             ) : (
+              <>
+              <NavLink
+                to="/creer-compte"
+                className="scientia-nav-link"
+                onClick={onNavigate}
+              >
+                <SidebarIcon name="users" />
+                <span>Créer un compte</span>
+              </NavLink>
               <NavLink
                 to="/login"
                 className="scientia-nav-link"
@@ -259,6 +297,7 @@ export default function Sidebar({
                 <SidebarIcon name="login" />
                 <span>Connexion</span>
               </NavLink>
+              </>
             )}
 
             {error && user && (

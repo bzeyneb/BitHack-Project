@@ -5,6 +5,18 @@ from django.conf import settings
 from events.models import Event
 
 
+class NotificationQuerySet(models.QuerySet):
+
+    def bulk_create(self, objs, *args, **kwargs):
+        """bulk_create n'emet pas post_save : envoyer aussi les e-mails."""
+        from .notifications import email_if_external
+
+        created = super().bulk_create(objs, *args, **kwargs)
+        for notification in created:
+            email_if_external(notification)
+        return created
+
+
 # ==========================================
 # MODEL 16 : NOTIFICATION
 # ==========================================
@@ -61,6 +73,8 @@ class Notification(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True
     )
+
+    objects = NotificationQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]

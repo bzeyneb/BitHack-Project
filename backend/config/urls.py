@@ -3,8 +3,22 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
 
+from accounts.registration import register_external
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+
+    # M5 : centre de notifications
+    path("api/notifications/", include("core.urls")),
+
+    # Comptes externes
+    path("api/accounts/register/", register_external, name="external-register"),
+
+    # M6 : attestations
+    path("api/attestations/", include("documents.urls")),
+
+    # M7 : tableaux de bord
+    path("api/dashboards/", include("core.dashboard_urls")),
 
     # API principale
     path("api/", include("api.urls")),

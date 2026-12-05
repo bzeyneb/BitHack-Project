@@ -13,6 +13,7 @@ export default function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
+  const [loggedOut, setLoggedOut] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -48,6 +49,7 @@ export default function AuthProvider({ children }) {
 
   function handleLogin(data) {
     setUser(data)
+    setLoggedOut(false)
     setError('')
   }
 
@@ -59,6 +61,8 @@ export default function AuthProvider({ children }) {
 
     try {
       await logoutUser()
+      // La page quittée ne doit pas être proposée au compte suivant.
+      setLoggedOut(true)
       setUser(null)
     } catch (err) {
       setError(err.message)
@@ -84,6 +88,7 @@ export default function AuthProvider({ children }) {
         loading,
         error,
         loggingOut,
+        loggedOut,
         isAuthenticated: Boolean(user),
         hasRole,
         handleLogin,

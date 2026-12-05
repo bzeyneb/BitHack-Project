@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import './Inscription.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api'
-const EVENT_ID = 1
 
 
 function Inscription() {
@@ -18,18 +18,55 @@ function Inscription() {
   const [expiration, setExpiration] = useState('')
   const [cvv, setCvv] = useState('')
 
+  const [params] = useSearchParams()
+  const wanted = params.get('event')
+  const [evenements, setEvenements] = useState(null)
+  const [choix, setChoix] = useState('')
+  const [mode, setMode] = useState('ONSITE')
+  const [consentement, setConsentement] = useState(false)
+  const [places, setPlaces] = useState(null)
+
+  const evenement =
+    evenements?.find((e) => String(e.id) === choix) ||
+    evenements?.find((e) => e.slug === wanted) ||
+    evenements?.[0]
+  const eventId = evenement?.id
+
   useEffect(() => {
-    fetch(`${API}/payments/events/${EVENT_ID}/categories/`)
+    fetch(`${API}/m1/public/events/`)
       .then((r) => {
-        if (!r.ok) throw new Error('Impossible de charger les catégories')
+        if (!r.ok) throw new Error('Impossible de charger les manifestations')
         return r.json()
       })
-      .then((data) => {
-        setCategories(data)
-        if (data.length > 0) setCategorieId(String(data[0].id))
+      .then((data) => setEvenements(Array.isArray(data) ? data : data.results))
+      .catch((e) => {
+        setEvenements([])
+        setErreur(e.message)
       })
-      .catch((e) => setErreur(e.message))
   }, [])
+
+  useEffect(() => {
+    if (!eventId) return undefined
+    let actif = true
+    Promise.all(
+      ['categories', 'availability'].map((nom) =>
+        fetch(`${API}/payments/events/${eventId}/${nom}/`).then((r) => {
+          if (!r.ok) throw new Error('Impossible de charger les catégories')
+          return r.json()
+        }),
+      ),
+    )
+      .then(([liste, dispo]) => {
+        if (!actif) return
+        setCategories(liste)
+        setCategorieId(liste.length > 0 ? String(liste[0].id) : '')
+        setPlaces(dispo.onsite_remaining)
+      })
+      .catch((e) => actif && setErreur(e.message))
+    return () => {
+      actif = false
+    }
+  }, [eventId])
 
   const categorie = categories.find((c) => String(c.id) === categorieId)
 
@@ -37,13 +74,15 @@ function Inscription() {
   e.preventDefault()
   setErreur(null)
   try {
-    const r = await fetch(`${API}/payments/events/${EVENT_ID}/register/`, {
+    const r = await fetch(`${API}/payments/events/${eventId}/register/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         full_name: nom,
         email: email,
         category_id: Number(categorieId),
+        attendance_mode: mode,
+        consent: consentement,
       }),
     })
     const data = await r.json()
@@ -108,16 +147,15 @@ function Inscription() {
     payer(numero === '4000000000000002' ? 'fail' : 'success')
   }
 
-  if (categories.length === 0 && !erreur) return <p>Chargement...</p>
-  if (categories.length === 0 && erreur) return <p>Erreur : {erreur}</p>
-
+  if (evenements === null) return <p>Chargement...</p>
+  if (!evenement) return <p>{erreur || 'Aucune manifestation ouverte aux inscriptions.'}</p>
 
     if (envoye) {
     return (
       <div className="inscription">
         <h2>Inscription enregistrée</h2>
         <p>
-          {nom}, catégorie {categorie.label} : {categorie.price} DA
+          {nom}, catégorie {categorie.label} : {categorie.price} DA — {evenement.title}
         </p>
         <p>
           <span
@@ -207,6 +245,23 @@ function Inscription() {
     <form className="inscription" onSubmit={handleSubmit}>
       <h2>Inscription</h2>
 
+      <label htmlFor="evenement">Manifestation</label>
+      <select
+        id="evenement"
+        value={String(evenement.id)}
+        onChange={(e) => {
+          setCategories([])
+          setCategorieId('')
+          setPlaces(null)
+          setErreur(null)
+          setChoix(e.target.value)
+        }}
+      >
+        {evenements.map((e) => (
+          <option key={e.id} value={e.id}>{e.title}</option>
+        ))}
+      </select>
+
       <label htmlFor="nom">Nom complet</label>
       <input id="nom" required value={nom} onChange={(e) => setNom(e.target.value)} />
 
@@ -220,10 +275,36 @@ function Inscription() {
         ))}
       </select>
 
-      <p className="tarif">Tarif : <strong>{categorie.price} DA</strong></p>
+      <label htmlFor="mode">Participation</label>
+      <select id="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+        <option value="ONSITE" disabled={places === 0}>
+          Présentiel{places === 0 ? ' (complet)' : ''}
+        </option>
+        <option value="ONLINE">En ligne</option>
+      </select>
+      {places !== null && <p>Places en présentiel restantes : {places}</p>}
+
+      <p className="tarif">
+        {categorie
+          ? <>Tarif : <strong>{categorie.price} DA</strong></>
+          : 'Aucune catégorie disponible pour cette manifestation.'}
+      </p>
+
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <input
+          type="checkbox"
+          required
+          style={{ width: 'auto' }}
+          checked={consentement}
+          onChange={(e) => setConsentement(e.target.checked)}
+        />
+        <span>J'accepte le traitement de mes données personnelles (loi 18-07).</span>
+      </label>
+
+      <p>Auteur externe ? <Link to="/creer-compte">Créer un compte</Link></p>
             {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 
-      <button type="submit">S'inscrire</button>
+      <button type="submit" disabled={!categorie}>S'inscrire</button>
     </form>
   )
 }

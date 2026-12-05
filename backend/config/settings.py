@@ -184,8 +184,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 FRONTEND_URL = "http://localhost:5173"
 
+# SMTP de test (MailHog : EMAIL_HOST=localhost, EMAIL_PORT=1025).
+# Sans EMAIL_HOST, les messages s'affichent dans la console.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "1025"))
+EMAIL_TIMEOUT = 5
 EMAIL_BACKEND = (
-    "django.core.mail.backends.console.EmailBackend"
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST
+    else "django.core.mail.backends.console.EmailBackend"
 )
 
 DEFAULT_FROM_EMAIL = "ScienceHub <noreply@sciencehub.example>"

@@ -6,10 +6,6 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    devtools: {
-      apply: 'serve',
-    },
-
     plugins: [react()],
 
     server: {

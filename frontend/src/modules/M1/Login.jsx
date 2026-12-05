@@ -11,6 +11,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 
+import { Link } from "react-router-dom";
 import { loginUser } from "./api";
 import "./M1.css";
 
@@ -170,6 +171,13 @@ function Login({ onLogin }) {
             <ShieldCheck size={17} />
             Authentification sécurisée
           </div>
+
+          <p style={{ marginTop: 24, textAlign: "center", lineHeight: 1.9 }}>
+            Auteur ou participant externe ?{" "}
+            <Link to="/creer-compte" style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}>Créer un compte</Link>
+            <br />
+            <Link to="/" style={{ color: "#2563eb", textDecoration: "none" }}>Retour au portail public</Link>
+          </p>
 
         </form>
 

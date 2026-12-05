@@ -117,6 +117,9 @@ export default function Verification({ code }) {
           <>
             <div className="verif-champ"><span>Délivrée à :</span>
               <p>{pick(data, ["name", "nom", "holder", "participant", "full_name"])}</p></div>
+            {data?.kind_label && (
+              <div className="verif-champ"><span>Attestation de :</span><p>{data.kind_label}</p></div>
+            )}
             <div className="verif-champ"><span>Événement :</span>
               <p>{pick(data, ["event", "evenement", "event_title", "event_name"])}</p></div>
             <div className="verif-champ"><span>Date de délivrance :</span><p>{dateTxt}</p></div>

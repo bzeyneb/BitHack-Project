@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { Medaille, Croix } from './Verification'
 import './Verification.css'
 
-const API = import.meta.env.VITE_API_URL || 'https://bithack-backend-o6py.onrender.com'
+const API = import.meta.env.VITE_API_BASE_URL || '/api'
 
 export default function VerificationInscription() {
   const { reference } = useParams()
@@ -11,7 +11,7 @@ export default function VerificationInscription() {
   const [etat, setEtat] = useState('chargement')
 
   useEffect(() => {
-    fetch(`${API}/api/payments/registrations/${reference}/verify/`)
+    fetch(`${API}/payments/registrations/${reference}/verify/`)
       .then(async (r) => ({ ok: r.ok, d: await r.json().catch(() => ({})) }))
       .then(({ ok, d }) => {
         if (!ok) {

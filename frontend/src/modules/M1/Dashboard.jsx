@@ -13,6 +13,7 @@ import {
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import Statistics from "./Statistics";
+import NotificationsPage from "../notifications/NotificationsPage";
 import EventList from "./EventList";
 import ValidationTimeline from "./ValidationTimeline";
 import CreateEvent from "./CreateEvent";
@@ -464,13 +465,7 @@ useEffect(() => {
 
         {/* NOTIFICATIONS */}
 
-        {page === "notifications" && (
-          <>
-            <h1>Notifications</h1>
-
-            <p>Fonctionnalité à venir.</p>
-          </>
-        )}
+        {page === "notifications" && <NotificationsPage />}
 
       </main>
 

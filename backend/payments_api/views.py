@@ -19,12 +19,14 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
-from documents.models import Attendance, Document
+from events.models import Event
+from documents.models import Attendance, Attestation, Document
 from registrations.models import RegistrationCategory, Registration, Payment
-from .models import EventATS
+from .models import EventATS, EventCapacity
 from .permissions import IsATS
 from core.models import AuditLog
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -64,9 +66,36 @@ def limiter(nom, maximum, fenetre):
     return decorateur
 
 
+# Categories gratuites attribuees par l'organisateur, jamais en libre-service.
+RESERVED_CATEGORIES = ("GUEST", "VOLUNTEER")
+
+
+def public_categories(event_id):
+    return RegistrationCategory.objects.filter(
+        event_id=event_id,
+        is_active=True,
+        event__status=Event.Status.PUBLISHED,
+    ).exclude(name__in=RESERVED_CATEGORIES)
+
+
+def remaining_onsite(event_id):
+    """Places presentielles restantes, ou None sans limite."""
+    limit = EventCapacity.objects.filter(event_id=event_id).first()
+    if limit is None:
+        return None
+    taken = Registration.objects.filter(
+        event_id=event_id,
+        attendance_mode=Registration.AttendanceMode.ONSITE,
+    ).count()
+    return max(limit.onsite_capacity - taken, 0)
+
+
+def availability(request, event_id):
+    return JsonResponse({"onsite_remaining": remaining_onsite(event_id)})
+
+
 def categories(request, event_id):
-    items = RegistrationCategory.objects.filter(
-        event_id=event_id, is_active=True)
+    items = public_categories(event_id)
     data = [
         {"id": c.id, "name": c.name, "label": c.get_name_display(),
          "price": str(c.price)}
@@ -98,22 +127,51 @@ def register(request, event_id):
     except ValidationError:
         return JsonResponse({"error": "Email invalide"}, status=400)
 
-    try:
-        category = RegistrationCategory.objects.get(
-            id=category_id, event_id=event_id, is_active=True
+    if body.get("consent") is not True:
+        return JsonResponse(
+            {"error": "Votre consentement est obligatoire"}, status=400
         )
+
+    mode = body.get("attendance_mode", Registration.AttendanceMode.ONSITE)
+    if mode not in Registration.AttendanceMode.values:
+        return JsonResponse({"error": "Mode de participation invalide"}, status=400)
+
+    try:
+        category = public_categories(event_id).get(id=category_id)
     except (RegistrationCategory.DoesNotExist, ValueError, TypeError):
         return JsonResponse({"error": "Categorie invalide"}, status=400)
 
+    account = request.user
+    if not (account.is_authenticated and account.email.lower() == email):
+        account = None
+
     # Le prix vient de la base, jamais du client
     try:
-        reg = Registration.objects.create(
-            event_id=event_id,
-            full_name=full_name,
-            email=email,
-            category=category,
-            amount=category.price,
-        )
+        with transaction.atomic():
+            # Verrou sur l'evenement : deux demandes ne prennent pas la
+            # meme derniere place.
+            event = Event.objects.select_for_update().get(pk=event_id)
+            if event.end_date and event.end_date < timezone.now():
+                return JsonResponse(
+                    {"error": "Les inscriptions sont closes"}, status=400
+                )
+            if (
+                mode == Registration.AttendanceMode.ONSITE
+                and remaining_onsite(event_id) == 0
+            ):
+                return JsonResponse(
+                    {"error": "Capacite en presentiel atteinte"}, status=409
+                )
+            reg = Registration.objects.create(
+                event=event,
+                user=account,
+                full_name=full_name,
+                email=email,
+                category=category,
+                amount=category.price,
+                attendance_mode=mode,
+                consent_at=timezone.now(),
+            )
     except IntegrityError:
         return JsonResponse({"error": "Cet email est deja inscrit"}, status=409)
 
@@ -532,10 +590,17 @@ def _cellule_csv(valeur):
 
 
 @api_view(["GET"])
-@permission_classes([IsATS])
+@permission_classes([IsAuthenticated])
 def ats_export_csv(request, event_id):
-    """Export CSV de la liste des inscrits (IN-06)."""
-    if not ats_scope(request.user).filter(event_id=event_id).exists():
+    """Export CSV de la liste des inscrits (organisateur ou ATS affecte)."""
+    organizer = Event.objects.filter(
+        pk=event_id, organizer=request.user
+    ).exists()
+    assigned = (
+        IsATS().has_permission(request, None)
+        and ats_scope(request.user).filter(event_id=event_id).exists()
+    )
+    if not (organizer or assigned):
         return JsonResponse(
             {"error": "Vous n'etes pas affecte a cet evenement"}, status=403
         )
@@ -581,7 +646,7 @@ def verify_certificate(request, code):
             document_type=Document.DocumentType.CERTIFICATE,
         )
     except (Document.DoesNotExist, ValueError):
-        return JsonResponse({"valid": False}, status=404)
+        return _verify_attestation(code)
 
     reg = doc.registration
     return JsonResponse(
@@ -590,6 +655,26 @@ def verify_certificate(request, code):
             "full_name": reg.full_name,
             "event": reg.event.title,
             "issued_at": doc.generated_at.isoformat(),
+            "kind_label": "Participation",
+        }
+    )
+
+
+def _verify_attestation(code):
+    item = (
+        Attestation.objects.select_related("event")
+        .filter(verification_code=code)
+        .first()
+    )
+    if item is None:
+        return JsonResponse({"valid": False}, status=404)
+    return JsonResponse(
+        {
+            "valid": not item.is_revoked,
+            "full_name": item.full_name,
+            "event": item.event.title,
+            "issued_at": item.generated_at.isoformat(),
+            "kind_label": item.get_kind_display(),
         }
     )
 

@@ -44,9 +44,19 @@ import PresidentDashboard from './modules/m3/pages/president/PresidentDashboard'
 // Module M4
 import Inscription from './Module/M4/Inscription'
 
+// Module M7 : tableaux de bord
+import DashboardsPage from './modules/dashboards/DashboardsPage'
+
+// Module M5 : notifications
+import NotificationsPage from './modules/notifications/NotificationsPage'
+import useUnreadCount from './modules/notifications/useUnreadCount'
+
 // Module M5
 import Pointage from './Module/M5/Pointage'
 import Verification from './Module/M5/Verification'
+import VerificationInscription from './Module/M5/VerificationInscription'
+import AttestationsPage from './modules/attestations/AttestationsPage'
+import CreateAccountPage from './modules/accounts/CreateAccountPage'
 
 import './modules/M1/M1.css'
 
@@ -93,12 +103,6 @@ function LoginPage() {
 
   return (
     <>
-      <div style={{ padding: '12px 24px' }}>
-        <Link to="/" className="m1-space-button">
-          Retour au portail public
-        </Link>
-      </div>
-
       {error && <p role="alert">{error}</p>}
 
       <Login onLogin={onLogin} />
@@ -171,6 +175,7 @@ function M1Workspace({ space }) {
   } = useAuth()
 
   const navigate = useNavigate()
+  const unread = useUnreadCount(user?.id)
 
   async function onLogout() {
     try {
@@ -193,6 +198,17 @@ function M1Workspace({ space }) {
         </div>
 
         <nav className="m1-space-switcher">
+
+          {hasRole('A2', 'N1', 'N2', 'N3', 'N4') && (
+            <Link to="/tableaux-de-bord" className="m1-space-button">
+              Tableaux de bord
+            </Link>
+          )}
+
+          <Link to="/notifications" className="m1-space-button">
+            Notifications
+            {unread > 0 && <span className="notif-badge">{unread}</span>}
+          </Link>
 
           <Link to="/" className="m1-space-button">
             Portail public
@@ -430,6 +446,11 @@ export default function App() {
           />
 
           <Route
+            path="/creer-compte"
+            element={<CreateAccountPage />}
+          />
+
+          <Route
             path="/activation/:token"
             element={<ActivationPage />}
           />
@@ -512,6 +533,38 @@ export default function App() {
               element={<VerificationPage />}
             />
 
+
+            <Route
+              path="tableaux-de-bord"
+              element={
+                <ProtectedRoute allowedRoles={['A2', 'N1', 'N2', 'N3', 'N4']}>
+                  <DashboardsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="verifier-inscription/:reference"
+              element={<VerificationInscription />}
+            />
+
+            <Route
+              path="attestations"
+              element={
+                <ProtectedRoute>
+                  <AttestationsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="notifications"
+              element={
+                <ProtectedRoute>
+                  <NotificationsPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Routes protégées M3 */}
 

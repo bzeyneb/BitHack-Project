@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction, connection
 from django.db.models import Q
 from django.core.validators import URLValidator
@@ -455,7 +456,7 @@ def create_scientific_guest(*, event_id, actor, validated_data):
             defaults={
                 "price": 0,
                 "description": "Invite scientifique - inscription gratuite",
-                "is_active": True,
+                "is_active": False,
             },
         )
 
@@ -766,7 +767,40 @@ def update_session(*, session_id, actor, validated_data, reason):
         if user_id
     ])
 
+    notify_participants(session, event, reason, recipients)
+
     return session
+
+
+def notify_participants(session, event, reason, already_notified):
+    """Les inscrits en regle sont prevenus d'une modification (PR-04)."""
+    from core.notifications import notify_person
+    from registrations.models import Registration
+
+    known = set(
+        get_user_model().objects.filter(
+            pk__in=[pk for pk in already_notified if pk]
+        ).values_list("email", flat=True)
+    )
+    known = {email.lower() for email in known}
+
+    for registration in Registration.objects.filter(
+        event=event,
+        payment_status=Registration.PaymentStatus.PAID,
+    ).select_related("user"):
+        if registration.email.lower() in known:
+            continue
+        notify_person(
+            registration.email,
+            user=registration.user,
+            event=event,
+            kind="EVENT",
+            title="Programme scientifique modifie",
+            message=(
+                f"La session '{session.title}' a ete modifiee. "
+                f"Motif : {reason}."
+            ),
+        )
 
 
 @transaction.atomic

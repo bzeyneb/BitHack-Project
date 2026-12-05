@@ -1,0 +1,15 @@
+.tb-page { padding: 16px; max-width: 1200px; margin: 0 auto; min-width: 0; }
+.tb-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tb-tabs button { padding: 8px 16px; border: 1px solid #1f3a5f; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.tb-tabs button[aria-pressed='true'] { background: #1f3a5f; color: #fff; }
+.tb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.tb-cards article, .tb-panel { border: 1px solid #d5dae1; border-radius: 10px; padding: 14px; }
+.tb-cards span { display: block; font-size: 0.85rem; opacity: 0.75; }
+.tb-cards strong { font-size: 1.25rem; overflow-wrap: anywhere; }
+.tb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.tb-panel { margin-bottom: 12px; min-width: 0; }
+.tb-panel ul { list-style: none; padding: 0; margin: 0; }
+.tb-panel li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.tb-scroll { overflow-x: auto; }
+.tb-scroll table { width: 100%; border-collapse: collapse; }
+.tb-scroll th, .tb-scroll td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e6ea; white-space: nowrap; }

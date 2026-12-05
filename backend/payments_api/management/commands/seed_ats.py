@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
 
+from accounts.models import UserProfile
 from events.models import Event
 from payments_api.models import EventATS
 
@@ -27,8 +28,15 @@ class Command(BaseCommand):
         user.is_active = True
         user.save()
 
-        groupe, _ = Group.objects.get_or_create(name="ATS")
+        groupe, _ = Group.objects.get_or_create(name="A3")
         user.groups.add(groupe)
+
+        # Le pointage exige un profil rattache a l'entite de l'evenement.
+        profil, _ = UserProfile.objects.get_or_create(user=user)
+        premier = Event.objects.order_by("id").first()
+        if profil.institution_id is None and premier:
+            profil.institution = premier.institution
+            profil.save(update_fields=["institution", "updated_at"])
 
         affectations = 0
         for evenement in Event.objects.all():

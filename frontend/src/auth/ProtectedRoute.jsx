@@ -18,6 +18,7 @@ export default function ProtectedRoute({
     user,
     loading,
     hasRole,
+    loggedOut,
   } = useAuth()
 
   const location = useLocation()
@@ -41,7 +42,7 @@ export default function ProtectedRoute({
       <Navigate
         to="/login"
         replace
-        state={{ from: location }}
+        state={loggedOut ? undefined : { from: location }}
       />
     )
   }

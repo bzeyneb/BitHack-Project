@@ -22,3 +22,15 @@ class EventATS(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.event}"
+
+
+class EventCapacity(models.Model):
+    """RG-10 : nombre maximal d'inscrits en presentiel."""
+
+    event = models.OneToOneField(
+        "events.Event", on_delete=models.CASCADE, related_name="capacity"
+    )
+    onsite_capacity = models.PositiveIntegerField()
+
+    def __str__(self):
+        return f"{self.event} : {self.onsite_capacity} places"

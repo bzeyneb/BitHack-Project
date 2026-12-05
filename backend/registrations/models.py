@@ -71,6 +71,21 @@ class RegistrationCategory(models.Model):
 
 class Registration(models.Model):
 
+    class AttendanceMode(models.TextChoices):
+        ONSITE = "ONSITE", "Présentiel"
+        ONLINE = "ONLINE", "En ligne"
+
+    attendance_mode = models.CharField(
+        max_length=10,
+        choices=AttendanceMode.choices,
+        default=AttendanceMode.ONSITE
+    )
+
+    consent_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     class PaymentStatus(models.TextChoices):
         PENDING = "PENDING", "En attente"
         PAID = "PAID", "Payé"
