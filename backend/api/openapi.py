@@ -96,6 +96,7 @@ OPERATIONS = {
     "POST /api/submissions/": op("M2 Soumissions", "Soumettre une communication", body=S + "SubmissionCreateSerializer", media="multipart/form-data", codes=(201, 400), note="`authors` : tableau JSON. PDF de 10 Mo au plus, 300 mots, 3 soumissions par auteur principal."),
     "POST /api/submissions/check-anonymity/": op("M2 Soumissions", "Analyse préalable d'anonymat", body=S + "SubmissionCreateSerializer", media="multipart/form-data", codes=(200, 400, 429)),
     "GET /api/submissions/{pk}/": op("M2 Soumissions", "Détail d'une communication", codes=(200, 404)),
+    "POST /api/submissions/{pk}/revision/": op("M2 Soumissions", "Déposer la version révisée (bonus)", body=S.replace("serializers.", "revision.") + "RevisionSerializer", media="multipart/form-data", codes=(200, 400, 404), note="Uniquement après « révision mineure ». La décision revient au président."),
     "GET /api/submissions/{pk}/receipt/": op("M2 Soumissions", "Accusé de réception"),
     "GET /api/submissions/{pk}/receipt-pdf/": op("M2 Soumissions", "Accusé de réception PDF", note=PDF),
     "GET /api/submissions/{pk}/report/": op("M2 Soumissions", "Rapport d'évaluation anonymisé", codes=(200, 400, 404)),
@@ -131,6 +132,10 @@ OPERATIONS = {
     "GET /api/payments/events/{event_id}/categories/": op("M4 Inscriptions", "Tarifs", PUBLIC),
     "GET /api/payments/events/{event_id}/availability/": op("M4 Inscriptions", "Places en présentiel", PUBLIC),
     "POST /api/payments/events/{event_id}/register/": op("M4 Inscriptions", "S'inscrire", PUBLIC, REGISTER, codes=(201, 400, 409, 429)),
+    "POST /api/payments/events/{event_id}/waitlist/": op("M4 Inscriptions", "Rejoindre la liste d'attente (bonus)", PUBLIC, fields(full_name="string", email="string", category_id="integer", consent="boolean"), codes=(201, 400, 409, 429)),
+    "GET /api/m1/events/{event_id}/waitlist/": op("M4 Inscriptions", "Capacité et liste d'attente (organisateur)", codes=(200, 403, 404)),
+    "PUT /api/m1/events/{event_id}/waitlist/": op("M4 Inscriptions", "Changer la capacité et attribuer les places", body="payments_api.waitlist.CapacitySerializer", codes=(200, 400, 403, 404)),
+    "GET /api/payments/registrations/{reference}/visa-letter/": op("M6 Éditions", "Lettre d'invitation pour visa (bonus)", PUBLIC, codes=(200, 403, 404), note=PDF),
     "GET /api/m1/events/{event_id}/tariffs/": op("M4 Inscriptions", "Tarifs de l'organisateur"),
     "PUT /api/m1/events/{event_id}/tariffs/": op("M4 Inscriptions", "Modifier un tarif avec motif", body=E + "tariffs.TariffSerializer", codes=(200, 400, 403)),
     "POST /api/payments/registrations/{reference}/checkout/": op(Y, "Ouvrir une commande", PUBLIC, codes=(200, 404, 409), note="Renvoie `payment_url`, la page de la passerelle."),
@@ -171,7 +176,7 @@ PLAIN = {
     "m1_me": "get", "m1_logout": "post", "checkout": "post",
     "gateway": "get post", "webhook": "post", "join": "get post",
     "categories": "get", "register": "post", "availability": "get",
-    "pay": "post", "receipt": "get", "verify": "get", "badge": "get",
+    "pay": "post", "receipt": "get", "join_waitlist": "post", "visa_letter": "get", "verify": "get", "badge": "get",
     "certificate": "get", "verify_certificate": "get",
 }
 METHODS = ("get", "post", "put", "patch", "delete")

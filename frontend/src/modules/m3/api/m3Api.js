@@ -301,6 +301,19 @@ export const authorApi = {
   getReport(id) {
     return request(`/submissions/${id}/report/`)
   },
+
+  submitRevision(id, data) {
+    const formData = new FormData()
+
+    formData.append('original_file', data.original_file)
+    formData.append('anonymous_file', data.anonymous_file)
+    formData.append('note', data.note)
+
+    return request(`/submissions/${id}/revision/`, {
+      method: 'POST',
+      body: formData,
+    })
+  },
 }
 
 // ==========================================

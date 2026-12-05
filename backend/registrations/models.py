@@ -275,3 +275,43 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.transaction_ref} - {self.status}"
+
+
+class WaitingEntry(models.Model):
+    """Bonus : liste d'attente quand le presentiel est complet."""
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "En attente"
+        PROMOTED = "PROMOTED", "Place attribuée"
+        CLOSED = "CLOSED", "Close"
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="waiting_list"
+    )
+    full_name = models.CharField(max_length=255)
+    email = models.EmailField()
+    category = models.ForeignKey(
+        RegistrationCategory, on_delete=models.PROTECT, related_name="waiting"
+    )
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.WAITING
+    )
+    registration = models.ForeignKey(
+        Registration, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="waiting_entries",
+    )
+    consent_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("email"), "event",
+                condition=Q(status="WAITING"),
+                name="unique_waiting_email",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.full_name} - {self.event.title}"

@@ -1,6 +1,6 @@
 
 from django.urls import path
-from . import online, satim, views
+from . import online, satim, views, visa, waitlist
 
 urlpatterns = [
     # M4 : Inscriptions et paiements
@@ -11,6 +11,8 @@ urlpatterns = [
     path("events/<int:event_id>/categories/", views.categories),
     path("events/<int:event_id>/register/", views.register),
     path("events/<int:event_id>/availability/", views.availability),
+    path("events/<int:event_id>/waitlist/", waitlist.join_waitlist),
+    path("registrations/<uuid:reference>/visa-letter/", visa.visa_letter),
     path("registrations/<uuid:reference>/pay/", views.pay),
     path("registrations/<uuid:reference>/receipt/", views.receipt),
     path("registrations/<uuid:reference>/verify/", views.verify),

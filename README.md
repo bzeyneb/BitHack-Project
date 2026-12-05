@@ -107,6 +107,12 @@ cd frontend && npm run lint && npm run build
 
 Voir [docs/schema.md](docs/schema.md).
 
+## Bonus
+
+- **Version révisée** : après « révision mineure », l'auteur redépose ses deux PDF ; les anciens fichiers sont conservés et le président décide à nouveau.
+- **Liste d'attente** : proposée quand le présentiel est complet ; l'organisateur augmente la capacité (page « Appel à communications ») et les places sont attribuées dans l'ordre, avec un e-mail.
+- **Lettre d'invitation (visa)** : PDF disponible après paiement, depuis la page de confirmation de la passerelle ; à signer par l'organisateur.
+
 ## Limites connues
 
 Non réalisé : documentation OpenAPI sur cette branche. Le calendrier et les

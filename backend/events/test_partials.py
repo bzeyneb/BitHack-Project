@@ -2,7 +2,8 @@ import io
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.core import mail
+from django.core import mail, signing
+from payments_api.online import SALT
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import override_settings
@@ -50,7 +51,9 @@ class PartialRequirementTests(APITestCase):
                 {"outcome": "success"}, format="json",
             ).json()
         path = "/api/payments/join/" + paid["join_url"].split("/join/")[1]
-        self.assertIn(paid["join_url"], mail.outbox[-1].body)
+        # Le jeton est horodate : on compare son contenu, pas le texte.
+        sent = mail.outbox[-1].body.split("/api/payments/join/")[1].split("/")[0]
+        self.assertEqual(signing.loads(sent, salt=SALT), reference)
         self.assertEqual(self.client.post(path).status_code, 403)
         call_command("demo_phase", "pendant", stdout=io.StringIO())
         self.assertEqual(self.client.get(path).status_code, 200)

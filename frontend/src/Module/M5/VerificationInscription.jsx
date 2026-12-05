@@ -9,6 +9,7 @@ export default function VerificationInscription() {
   const { reference } = useParams()
   const [data, setData] = useState(null)
   const [etat, setEtat] = useState('chargement')
+  const [erreurPaiement, setErreurPaiement] = useState('')
 
   useEffect(() => {
     fetch(`${API}/payments/registrations/${reference}/verify/`)
@@ -23,6 +24,18 @@ export default function VerificationInscription() {
       })
       .catch(() => setEtat('introuvable'))
   }, [reference])
+
+  const payer = async () => {
+    setErreurPaiement('')
+    try {
+      const r = await fetch(`${API}/payments/registrations/${reference}/checkout/`, { method: 'POST' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error)
+      window.location.assign(d.payment_url)
+    } catch (e) {
+      setErreurPaiement(e.message || 'Passerelle indisponible')
+    }
+  }
 
   if (etat === 'chargement') {
     return <div className="verif"><p className="verif-sous">Vérification…</p></div>
@@ -54,6 +67,13 @@ export default function VerificationInscription() {
             <div className="verif-champ"><span>Catégorie :</span><p>{data.category}</p></div>
             <div className="verif-champ"><span>Événement :</span><p>{data.event}</p></div>
           </>
+        )}
+
+        {etat === 'attente' && (
+          <p>
+            <button type="button" onClick={payer} style={{ background: '#151e42', color: '#fff', border: 0, borderRadius: 8, padding: '10px 18px', cursor: 'pointer' }}>Payer par carte CIB (SATIM simulée)</button>
+            {erreurPaiement && <span role="alert"> {erreurPaiement}</span>}
+          </p>
         )}
 
         <div className="verif-sceau">

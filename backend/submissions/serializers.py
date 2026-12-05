@@ -16,6 +16,7 @@ from .models import (
     Review,
 )
 from .matching_explanation import get_matching_explanation
+from .revision import can_revise
 
 
 # ==========================================
@@ -257,11 +258,17 @@ class SubmissionDetailSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    can_revise = serializers.SerializerMethodField()
+
+    def get_can_revise(self, obj):
+        return can_revise(obj)
+
     class Meta:
         model = Submission
 
         fields = [
             "id",
+            "can_revise",
             "reference",
             "event",
             "event_title",

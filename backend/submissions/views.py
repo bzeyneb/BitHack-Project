@@ -1,3 +1,4 @@
+from .revision import RevisionSerializer, submit_revision
 from .serializers import DecisionSerializer
 from urllib.parse import urlencode
 from .serializers import (
@@ -226,6 +227,26 @@ class SubmissionViewSet(viewsets.ModelViewSet):
         response["Cache-Control"] = "private, no-store"
 
         return response
+
+    # Version revisee apres « revision mineure »
+    @action(detail=True, methods=["post"])
+    def revision(self, request, pk=None):
+
+        submission = self.get_object()
+        serializer = RevisionSerializer(
+            data=request.data, context={"submission": submission}
+        )
+        serializer.is_valid(raise_exception=True)
+        submission = submit_revision(
+            submission_id=submission.id,
+            actor=request.user,
+            data=serializer.validated_data,
+        )
+        return Response(
+            SubmissionDetailSerializer(
+                submission, context=self.get_serializer_context()
+            ).data
+        )
 
     # Submission receipt
     @action(detail=True, methods=["get"])

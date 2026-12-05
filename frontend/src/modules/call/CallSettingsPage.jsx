@@ -126,6 +126,7 @@ export default function CallSettingsPage() {
       </div>
       {eventId && <Form key={eventId} eventId={eventId} />}
       {eventId && <Tariffs key={`t-${eventId}`} eventId={eventId} />}
+      {eventId && <Waitlist key={`w-${eventId}`} eventId={eventId} />}
     </section>
   )
 }
@@ -181,6 +182,65 @@ function Tariffs({ eventId }) {
     <article className="tb-panel validation-card">
       <h3>Tarifs d'inscription</h3>
       {items.map((item) => <Tariff key={item.id} eventId={eventId} item={item} />)}
+    </article>
+  )
+}
+
+function Waitlist({ eventId }) {
+  const [data, setData] = useState(null)
+  const [capacity, setCapacity] = useState('')
+  const [reason, setReason] = useState('')
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    call(`events/${eventId}/waitlist/`)
+      .then((d) => {
+        if (!active) return
+        setData(d)
+        setCapacity(d.onsite_capacity ?? '')
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [eventId])
+
+  if (!data) return null
+
+  async function save(event) {
+    event.preventDefault()
+    try {
+      const d = await call(`events/${eventId}/waitlist/`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ onsite_capacity: Number(capacity), reason }),
+      })
+      setData(d)
+      setReason('')
+      setMessage(`Capacité enregistrée. Places attribuées depuis la liste : ${d.promoted}.`)
+    } catch (err) {
+      setMessage(err.message)
+    }
+  }
+
+  return (
+    <article className="tb-panel validation-card">
+      <h3>Capacité et liste d'attente</h3>
+      <p>Places en présentiel restantes : {data.onsite_remaining ?? 'sans limite'}</p>
+      <form className="validation-row" onSubmit={save}>
+        <label>Capacité en présentiel<input type="number" min="0" required value={capacity} onChange={(e) => setCapacity(e.target.value)} /></label>
+        <label>Motif<input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <p><button type="submit">Enregistrer</button></p>
+      </form>
+      {message && <p role="status" className="tb-message">{message}</p>}
+      {data.entries.length === 0
+        ? <p>Personne sur la liste d'attente.</p>
+        : (
+          <ol>
+            {data.entries.map((e, i) => <li key={i}>{e.full_name} ({e.category}) : {e.status}</li>)}
+          </ol>
+        )}
     </article>
   )
 }

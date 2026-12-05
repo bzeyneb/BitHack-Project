@@ -258,7 +258,7 @@ function EvaluationReport({ report }) {
   )
 }
 
-function SubmissionCard({ submission }) {
+function SubmissionCard({ submission, onRevised }) {
   const [expanded, setExpanded] = useState(false)
   const [report, setReport] = useState(null)
   const [showReport, setShowReport] = useState(false)
@@ -483,10 +483,69 @@ function SubmissionCard({ submission }) {
         </section>
       )}
 
+      {submission.can_revise && (
+        <RevisionForm submission={submission} onSent={onRevised} />
+      )}
+
       {showReport && (
         <EvaluationReport report={report} />
       )}
     </article>
+  )
+}
+
+function RevisionForm({ submission, onSent }) {
+  const [files, setFiles] = useState({})
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function send(event) {
+    event.preventDefault()
+    setSending(true)
+    setError('')
+
+    try {
+      await authorApi.submitRevision(submission.id, { ...files, note })
+      onSent()
+    } catch (err) {
+      const details = err.details
+        ? Object.values(err.details).flat().join(' ')
+        : ''
+      setError(details || err.message)
+      setSending(false)
+    }
+  }
+
+  const pick = name => event =>
+    setFiles(previous => ({ ...previous, [name]: event.target.files[0] }))
+
+  return (
+    <form className="m3-wizard-notice" onSubmit={send}>
+      <strong>Déposer la version révisée</strong>
+      <p>
+        <label>
+          PDF original corrigé{' '}
+          <input type="file" accept="application/pdf" required onChange={pick('original_file')} />
+        </label>
+      </p>
+      <p>
+        <label>
+          PDF anonymisé corrigé{' '}
+          <input type="file" accept="application/pdf" required onChange={pick('anonymous_file')} />
+        </label>
+      </p>
+      <p>
+        <label>
+          Corrections apportées
+          <textarea className="m3-input" rows={3} required maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />
+        </label>
+      </p>
+      {error && <div className="m3-error" role="alert">{error}</div>}
+      <button type="submit" className="m3-btn m3-btn-primary" disabled={sending}>
+        {sending ? 'Envoi...' : 'Envoyer la version révisée'}
+      </button>
+    </form>
   )
 }
 
@@ -766,6 +825,7 @@ export default function AuthorDashboard({ onBack }) {
               <SubmissionCard
                 key={submission.id}
                 submission={submission}
+                onRevised={() => setRetry(value => value + 1)}
               />
             ))}
           </section>

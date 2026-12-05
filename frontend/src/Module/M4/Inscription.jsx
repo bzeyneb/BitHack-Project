@@ -21,6 +21,7 @@ function Inscription() {
   const [mode, setMode] = useState('ONSITE')
   const [consentement, setConsentement] = useState(false)
   const [places, setPlaces] = useState(null)
+  const [attente, setAttente] = useState('')
 
   const evenement =
     evenements?.find((e) => String(e.id) === choix) ||
@@ -97,6 +98,30 @@ function Inscription() {
   }
 }
 
+  const rejoindreAttente = async () => {
+    setErreur(null)
+    setAttente('')
+    if (!nom.trim() || !email.trim() || !consentement) {
+      setErreur('Renseignez le nom, l’e-mail et le consentement.')
+      return
+    }
+    try {
+      const r = await fetch(`${API}/payments/events/${eventId}/waitlist/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ full_name: nom, email, category_id: Number(categorieId), consent: consentement }),
+      })
+      const data = await r.json()
+      if (!r.ok) {
+        setErreur(data.error || 'Liste d’attente indisponible')
+        return
+      }
+      setAttente(`Vous êtes sur la liste d’attente, position ${data.position}. Un e-mail vous préviendra.`)
+    } catch {
+      setErreur('Serveur injoignable')
+    }
+  }
+
   // Le paiement se fait sur la passerelle : aucune donnée de carte ici.
   const payer = async () => {
     setErreur(null)
@@ -149,6 +174,7 @@ function Inscription() {
           setCategorieId('')
           setPlaces(null)
           setErreur(null)
+          setAttente('')
           setChoix(e.target.value)
         }}
       >
@@ -200,6 +226,12 @@ function Inscription() {
             {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
 
       <button type="submit" disabled={!categorie}>S'inscrire</button>
+      {places === 0 && (
+        <button type="button" disabled={!categorie} onClick={rejoindreAttente}>
+          Présentiel complet : rejoindre la liste d'attente
+        </button>
+      )}
+      {attente && <p role="status">{attente}</p>}
     </form>
   )
 }

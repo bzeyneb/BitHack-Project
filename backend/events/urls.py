@@ -5,6 +5,7 @@ from .agenda import agenda, event_types, proposal_options
 from . import organisation, rooms
 from .call import call_settings
 from .tariffs import tariffs
+from payments_api.waitlist import organizer_waitlist
 from .views import N1ValidationViewSet
 from rest_framework.routers import DefaultRouter
 from .committee_views import CommitteeMemberViewSet
@@ -77,6 +78,7 @@ urlpatterns = [
     path("proposal-options/", proposal_options, name="m1-proposal-options"),
     path("rooms/", rooms.rooms, name="m1-rooms"),
     path("events/<int:event_id>/tariffs/", tariffs, name="m1-tariffs"),
+    path("events/<int:event_id>/waitlist/", organizer_waitlist, name="m1-waitlist"),
     path("agenda/", agenda, name="m1-agenda"),
     path("event-types/", event_types, name="m1-event-types"),
     path("auth/csrf/", m1_csrf),

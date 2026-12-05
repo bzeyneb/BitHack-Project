@@ -155,7 +155,9 @@ def gateway(request, token):
         return page(
             "<h1>Paiement accepté</h1>" + summary
             + f"<a class='b' href='{base}/receipt/'>Reçu PDF</a>"
-            + f"<a class='b' href='{base}/badge/'>Badge PDF</a>" + online
+            + f"<a class='b' href='{base}/badge/'>Badge PDF</a>"
+            + f"<a class='b' href='{base}/visa-letter/'>Lettre d'invitation (visa)</a>"
+            + online
             + "<p><a href='/inscription'>Retour au portail</a></p>"
         )
     if request.method == "POST" and not error:

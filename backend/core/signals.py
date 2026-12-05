@@ -197,7 +197,7 @@ def co_authors_informed(sender, instance, update_fields, **kwargs):
     fields = update_fields or ()
     if "is_withdrawn" in fields and instance.is_withdrawn:
         title = "Communication retirée du programme"
-    elif "decision" in fields:
+    elif "decision" in fields and instance.decision != "PENDING":
         title = f"Décision : {instance.get_decision_display()}"
     else:
         return

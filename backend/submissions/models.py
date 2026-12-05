@@ -383,3 +383,24 @@ class Review(models.Model):
 
     def __str__(self):
         return f"Review {self.assignment_id}"
+
+
+class SubmissionRevision(models.Model):
+    """Version remplacee par une version revisee : fichiers conserves."""
+
+    submission = models.ForeignKey(
+        Submission, on_delete=models.CASCADE, related_name="revisions"
+    )
+    version = models.PositiveIntegerField()
+    original_file = models.CharField(max_length=255)
+    anonymous_file = models.CharField(max_length=255)
+    note = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["submission", "version"], name="unique_submission_revision"
+            ),
+        ]
