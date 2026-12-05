@@ -66,7 +66,7 @@ export default function AttestationsPage() {
   return (
     <section className="tb-page">
       <h1>Attestations</h1>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status" className="tb-message">{message}</p>}
 
       {events.length > 0 && (
         <article className="tb-panel">
@@ -88,9 +88,9 @@ export default function AttestationsPage() {
           {items?.map((item) => (
             <li key={item.code}>
               <span>{item.kind} — {item.event}</span>
-              <span>
-                <a href={`${API}/${item.pdf}`}>PDF</a>{' · '}
-                <Link to={`/verification/${item.code}`}>Vérifier</Link>
+              <span className="tb-links">
+                <a className="tb-btn" href={`${API}/${item.pdf}`}>PDF</a>
+                <Link className="tb-btn" to={`/verification/${item.code}`}>Vérifier</Link>
               </span>
             </li>
           ))}

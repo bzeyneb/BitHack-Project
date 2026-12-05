@@ -134,6 +134,8 @@ export function formatEvent(event) {
 
     DRAFT: "Brouillon",
 
+    PENDING_N1: "En attente N1",
+
     PENDING_N2: "En attente N2",
 
     PENDING_N3: "En attente N3",
@@ -224,9 +226,21 @@ export function prepareEventData(event) {
 
     "Conférence": "CONFERENCE",
 
-    "Conférence nationale": "CONFERENCE",
+    "Conférence nationale": "NATIONAL_CONFERENCE",
 
-    "Conférence internationale": "CONFERENCE",
+    "Conférence internationale": "INTL_CONFERENCE",
+
+    "Colloque international": "INTL_COLLOQUIUM",
+
+    "Colloque national": "NAT_COLLOQUIUM",
+
+    "École thématique internationale": "INTL_SCHOOL",
+
+    "École thématique nationale": "NATIONAL_SCHOOL",
+
+    "Journée doctorale": "DOCTORAL_DAY",
+
+    "Table ronde / conférence-débat": "ROUND_TABLE",
 
     "Colloque": "COLLOQUIUM",
 

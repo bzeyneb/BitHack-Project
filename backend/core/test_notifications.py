@@ -56,7 +56,10 @@ class NotificationTests(APITestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.titles("rectorat"), ["Manifestation à valider"])
-        self.assertEqual(self.titles("dir.labo"), ["Manifestation validée"])
+        self.assertEqual(
+            sorted(self.titles("dir.labo")),
+            ["Chevauchement de dates", "Manifestation validée"],
+        )
 
     def test_external_gets_email_and_internal_does_not(self):
         with self.captureOnCommitCallbacks(execute=True):

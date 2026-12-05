@@ -99,7 +99,13 @@ const eventColumns = [
 // Réservé à l'organisateur : le serveur refuse les autres comptes.
 const exportColumn = [
   'Participants',
-  (r) => <a href={`${API}/payments/ats/events/${r.id}/export/`}>Exporter CSV</a>,
+  (r) => (
+    <div className="tb-links">
+      <a className="tb-btn" href={`${API}/payments/ats/events/${r.id}/export/`}>CSV</a>
+      <a className="tb-btn" href={`${API}/programs/events/${r.id}/participants.pdf`}>Liste PDF</a>
+      <a className="tb-btn" href={`${API}/programs/events/${r.id}/emargement.pdf`}>Émargement</a>
+    </div>
+  ),
 ]
 
 function Dashboard({ scope }) {

@@ -1,5 +1,6 @@
-﻿from django.urls import path
+from django.urls import path
 
+from . import editions
 from .views import (
     OrganizerProgramEventsView,
     EventSessionsView,
@@ -18,6 +19,10 @@ app_name = "programs"
 
 
 urlpatterns = [
+    path("public/<slug:slug>/programme.pdf", editions.program_pdf, name="program-pdf"),
+    path("public/<slug:slug>/resumes.pdf", editions.abstracts_pdf, name="abstracts-pdf"),
+    path("events/<int:event_id>/participants.pdf", editions.participants_pdf, name="participants-pdf"),
+    path("events/<int:event_id>/emargement.pdf", editions.attendance_sheets_pdf, name="attendance-pdf"),
     path(
         "events/",
         OrganizerProgramEventsView.as_view(),

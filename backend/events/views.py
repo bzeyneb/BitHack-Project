@@ -14,6 +14,11 @@ from rest_framework.response import Response
 
 from accounts.models import UserProfile
 
+from django.db.models import Q
+
+from . import workflow
+from .permissions import IsN1Validator
+from .serializers import N1DecisionSerializer
 from .models import Event
 from .serializers import M1EventSerializer
 from .permissions import IsEventOrganizer
@@ -199,9 +204,18 @@ class M1EventViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Transmettre la manifestation a N2
+        # Type de la liste fixe et delai minimal (RG-02, RG-14)
 
-        event.status = Event.Status.PENDING_N2
+        late = workflow.deposit_error(event)
+
+        if late:
+            return Response(late, status=status.HTTP_400_BAD_REQUEST)
+
+        # Transmettre au premier niveau du circuit
+
+        level = workflow.first_level(event)
+
+        event.status = workflow.PENDING[level]
         event.submitted_at = timezone.now()
 
         event.save(
@@ -211,7 +225,9 @@ class M1EventViewSet(viewsets.ModelViewSet):
         return Response(
             {
                 "message":
-                "Manifestation soumise à la faculté avec succès.",
+                f"Manifestation soumise au niveau {level}.",
+
+                "warnings": workflow.warnings_for(event),
 
                 "event":
                 self.get_serializer(event).data
@@ -289,7 +305,8 @@ class N2ValidationViewSet(viewsets.ReadOnlyModelViewSet):
 
         ).exclude(
 
-            organizer=self.request.user
+            Q(organizer=self.request.user)
+            & ~Q(institution__type=Institution.InstitutionType.FACULTY)
 
         ).select_related(
 
@@ -333,9 +350,25 @@ class N2ValidationViewSet(viewsets.ReadOnlyModelViewSet):
 
         comment = serializer.validated_data["comment"]
 
+        # Dernier niveau pour les manifestations locales : N2 attribue
+        # alors le code budgetaire et la publication suit.
+
+        approved = decision == Validation.Decision.APPROVED
+        final = approved and workflow.next_level(event, "N2") is None
+        budget = serializer.validated_data.get("allocated_budget")
+        code = serializer.validated_data.get("budget_code", "").strip()
+
+        if final and (budget is None or not code):
+            raise ValidationError({
+                "budget_code":
+                "Le budget accordé et le code budgétaire sont obligatoires."
+            })
+
         # Enregistrer la décision dans PostgreSQL
 
         Validation.objects.create(
+            allocated_budget=budget if final else None,
+            budget_code=code if final else "",
 
             event=event,
 
@@ -352,7 +385,16 @@ class N2ValidationViewSet(viewsets.ReadOnlyModelViewSet):
 
         # Si la faculté accepte
 
-        if decision == Validation.Decision.APPROVED:
+        if final:
+
+            event.status = Event.Status.PUBLISHED
+            event.approved_budget = budget
+            event.budget_code = code
+            event.published_at = timezone.now()
+
+            message = "Manifestation validée par la faculté et publiée."
+
+        elif approved:
 
             event.status = Event.Status.PENDING_N3
 
@@ -373,7 +415,10 @@ class N2ValidationViewSet(viewsets.ReadOnlyModelViewSet):
             )
 
         event.save(
-            update_fields=["status", "updated_at"]
+            update_fields=[
+                "status", "approved_budget", "budget_code",
+                "published_at", "updated_at"
+            ]
         )
 
         # Recharger les données et l'historique
@@ -446,7 +491,8 @@ class N3ValidationViewSet(viewsets.ReadOnlyModelViewSet):
             institution_id__in=self.get_institution_ids(),
             status=Event.Status.PENDING_N3
         ).exclude(
-            organizer=self.request.user
+            Q(organizer=self.request.user)
+            & ~Q(institution__type=Institution.InstitutionType.UNIVERSITY)
         ).select_related(
             "organizer",
             "institution"
@@ -531,3 +577,56 @@ class N3ValidationViewSet(viewsets.ReadOnlyModelViewSet):
             },
             status=status.HTTP_200_OK
         )
+
+
+class N1ValidationViewSet(viewsets.ReadOnlyModelViewSet):
+    """Chef de departement (N1) ou directeur de laboratoire (N4)."""
+
+    serializer_class = M1EventSerializer
+    permission_classes = [IsN1Validator]
+
+    def get_queryset(self):
+        profile = UserProfile.objects.filter(user=self.request.user).first()
+        if not profile or not profile.institution_id:
+            return Event.objects.none()
+        return Event.objects.filter(
+            institution_id=profile.institution_id,
+            status=Event.Status.PENDING_N1,
+        ).exclude(
+            organizer=self.request.user
+        ).select_related(
+            "organizer", "institution"
+        ).prefetch_related("validations").order_by("-created_at")
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def decision(self, request, pk=None):
+        serializer = N1DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        event = self.get_queryset().select_for_update(
+            of=("self",)
+        ).filter(pk=pk).first()
+        if not event:
+            return Response(
+                {"error": "Dossier inaccessible ou déjà traité."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        decision = serializer.validated_data["decision"]
+        Validation.objects.create(
+            event=event,
+            validator=request.user,
+            level=Validation.Level.N1,
+            decision=decision,
+            comment=serializer.validated_data["comment"],
+        )
+        if decision == Validation.Decision.APPROVED:
+            event.status = Event.Status.PENDING_N2
+            message = "Avis favorable : dossier transmis à la faculté."
+        else:
+            event.status = Event.Status.DRAFT
+            message = "Dossier refusé et retourné à l'organisateur."
+        event.save(update_fields=["status", "updated_at"])
+        return Response({
+            "message": message,
+            "event": M1EventSerializer(event).data,
+        })

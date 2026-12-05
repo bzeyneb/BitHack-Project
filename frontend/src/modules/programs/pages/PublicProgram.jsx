@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   CalendarDays,
@@ -163,6 +163,20 @@ export default function PublicProgram() {
         >
           Retour a la manifestation
         </Link>
+
+        <a
+          href={`/api/programs/public/${slug}/programme.pdf`}
+          className="pg-btn pg-btn-secondary"
+        >
+          Programme PDF
+        </a>
+
+        <a
+          href={`/api/programs/public/${slug}/resumes.pdf`}
+          className="pg-btn pg-btn-secondary"
+        >
+          Livre des résumés
+        </a>
 
         <button
           type="button"

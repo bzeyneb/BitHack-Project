@@ -298,7 +298,7 @@ class Command(BaseCommand):
              types.INTERNATIONAL, "dir.labo", "lab", 120, 2),
             ("seconde", "kit-conference-nationale-reseaux",
              "Conférence nationale sur les réseaux et systèmes",
-             types.NATIONAL, "enseignant", "elec", 120, 2),
+             types.NATIONAL, "enseignant", "info", 120, 2),
             ("tardive", "kit-conference-internationale-tardive",
              "Conférence internationale sur les énergies intelligentes",
              types.INTERNATIONAL, "dir.labo", "lab", 60, 2),

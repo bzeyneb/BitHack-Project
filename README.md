@@ -1,75 +1,104 @@
-# BitHack 2.0 Project
+# BitHack 2.0 — Manifestations scientifiques (R6)
 
-Our team project for BitHack 2.0 Hackathon.
+Django + DRF, React (Vite), PostgreSQL.
 
-## Tech Stack
+## Installation en une commande
 
-- Frontend: React + JavaScript
-- Backend: Python + Django + Django REST Framework
-- Database: MySQL 8.3
-- Version Control: Git + GitHub
-
-## Project Structure
-
-- `frontend/`: React application
-- `backend/`: Django application
-- `docs/`: Project documentation
-
-## Prerequisites
-
-Install the following tools:
-
-- Git
-- Node.js and npm
-- Python 3.13
-- MySQL 8.3
-
-## Backend Setup
-
-From the project root:
+Avec Docker Desktop démarré :
 
 ```bash
-py -3.13 -m venv backend/.venv
+docker compose up --build
 ```
 
-Activate the virtual environment on Windows:
+| Service | Adresse |
+|---|---|
+| Application | http://localhost:5173 |
+| API et admin Django | http://localhost:8000/api/ et /admin/ |
+| E-mails de test (MailHog) | http://localhost:8025 |
 
-```powershell
-.\backend\.venv\Scripts\Activate.ps1
-```
+La base est migrée et les données de démonstration sont chargées au démarrage.
 
-Install dependencies:
+## Installation sans Docker (SQLite)
 
 ```bash
-pip install -r backend/requirements.txt
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.txt
+backend/.venv/bin/python backend/manage.py migrate
+backend/.venv/bin/python backend/manage.py seed_demo
+backend/.venv/bin/python backend/manage.py runserver
 ```
 
-Create a local `.env` file using `.env.example` as a template, then configure your own MySQL credentials.
+Créer un fichier `.env` à la racine :
 
-Create a MySQL database named `bithack_db`, then run:
+```
+DEBUG=True
+CSRF_TRUSTED_ORIGINS=http://localhost:5173
+```
+
+Puis, dans un second terminal :
 
 ```bash
-python backend/manage.py migrate
-python backend/manage.py createsuperuser
-python backend/manage.py runserver
+cd frontend && npm ci && npm run dev
 ```
 
-Backend API: `http://127.0.0.1:8000/api/`
+## Comptes de démonstration
 
-Django Admin: `http://127.0.0.1:8000/admin/`
+Mot de passe commun en local : constante `LOCAL_DEMO_PASSWORD` de
+`backend/core/management/commands/seed_demo.py`. Hors mode DEBUG, la variable
+`DEMO_PASSWORD` est obligatoire.
 
-## Frontend Setup
+| Identifiant | Profil |
+|---|---|
+| `dir.labo` | Directeur de laboratoire, organisateur (N4) |
+| `chef.dept` | Chef de département (N1) |
+| `enseignant` | Enseignant, organisateur (A2) |
+| `president` | Président du comité scientifique |
+| `eval.interne`, `eval.interne2`, `eval.interne3` | Évaluateurs internes |
+| `eval.externe`, `eval.externe2` | Évaluateurs externes |
+| `auteur.externe` | Auteur externe (3 soumissions) |
+| `etudiant` | Participant étudiant (A1) |
+| `ats.accueil` | Agent d'accueil (A3) |
+| `doyen` | Faculté (N2) |
+| `rectorat` | Rectorat (N3) |
 
-Open another terminal from the project root:
+## Déroulé de la démonstration
+
+Les données démarrent avec 4 dossiers en brouillon (étape 1). Pour publier
+directement la conférence :
 
 ```bash
-cd frontend
-npm install
-npm run dev
+python manage.py seed_demo --publier-conference
 ```
 
-Frontend: `http://localhost:5173/`
+Changer de période (dates uniquement, les règles restent appliquées) :
 
-## Team
+```bash
+python manage.py demo_phase appel        # appel ouvert
+python manage.py demo_phase evaluation   # assignation et décisions
+python manage.py demo_phase date-limite  # puis run_program_automation (RG-08)
+python manage.py demo_phase termine      # attestations
+```
 
-Three members collaborating on BitHack 2.0.
+Avec Docker, préfixer par `docker compose exec backend`.
+
+## Circuit de validation
+
+Types, délais minimaux et passage au rectorat : table **Event type rules** de
+l'admin Django (liste fixe, valeurs réglables).
+
+## Tests
+
+```bash
+cd backend && python manage.py test
+cd frontend && npm run lint && npm run build
+```
+
+## Schéma de base de données
+
+Voir [docs/schema.md](docs/schema.md).
+
+## Limites connues
+
+Non réalisés : comité d'organisation, calendrier universitaire (RG-03),
+salles R13, webhook SATIM, pointage en ligne et par un bénévole, lien visio
+personnel, documentation OpenAPI.

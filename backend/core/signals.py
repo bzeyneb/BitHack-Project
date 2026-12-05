@@ -2,6 +2,8 @@
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
+from django.contrib.auth import get_user_model
+from events import workflow
 from documents.models import Attestation, Document
 from events.models import CommitteeMember, Event, Validation
 from registrations.models import Payment
@@ -18,6 +20,9 @@ from .notifications import (
 Kind = Notification.NotificationType
 
 
+User = get_user_model()
+
+
 @receiver(post_save, sender=Notification)
 def mail_external_recipient(sender, instance, created, **kwargs):
     if created:
@@ -26,20 +31,35 @@ def mail_external_recipient(sender, instance, created, **kwargs):
 
 @receiver(post_save, sender=Event)
 def event_waiting_for_validation(sender, instance, update_fields, **kwargs):
-    fields = update_fields or ()
-    if instance.status == Event.Status.PENDING_N2 and "submitted_at" in fields:
-        group = "N2"
-    elif instance.status == Event.Status.PENDING_N3 and "status" in fields:
-        group = "N3"
-    else:
+    if "status" not in (update_fields or ()):
         return
+    levels = {value: level for level, value in workflow.PENDING.items()}
+    level = levels.get(instance.status)
+    if level is None:
+        return
+    if level == "N1":
+        validators = User.objects.filter(
+            groups__name__in=["N1", "N4"],
+            profile__institution=instance.institution,
+        ).exclude(pk=instance.organizer_id).distinct()
+    else:
+        validators = validators_for(instance, level)
+    warnings = " ".join(workflow.warnings_for(instance))
     notify_users(
-        validators_for(instance, group),
+        validators,
         event=instance,
         kind=Kind.VALIDATION,
         title="Manifestation à valider",
-        message=f"« {instance.title} » attend votre décision ({group}).",
+        message=f"« {instance.title} » attend votre décision ({level}). {warnings}".strip(),
     )
+    if warnings and "submitted_at" in update_fields:
+        notify_users(
+            [instance.organizer],
+            event=instance,
+            kind=Kind.VALIDATION,
+            title="Chevauchement de dates",
+            message=warnings,
+        )
 
 
 @receiver(post_save, sender=Validation)

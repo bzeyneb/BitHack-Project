@@ -16,6 +16,11 @@ const publicLinks = [
     icon: 'calendar',
   },
   {
+    to: '/agenda',
+    label: 'Agenda',
+    icon: 'calendar',
+  },
+  {
     to: '/communications',
     label: 'Appels à communications',
     icon: 'article',
@@ -164,13 +169,19 @@ export default function Sidebar({
       to: '/organisateur',
       label: 'Organisateur',
       icon: 'calendar',
-      allowed: hasRole('A2', 'N4'),
+      allowed: hasRole('A2', 'N1', 'N2', 'N3', 'N4'),
     },
     {
       to: '/planning-scientifique',
       label: 'Planning scientifique',
       icon: 'calendar',
       allowed: hasRole('A2', 'N1', 'N4'),
+    },
+    {
+      to: '/validation-n1',
+      label: 'Validation N1',
+      icon: 'building',
+      allowed: hasRole('N1', 'N4'),
     },
     {
       to: '/validation-n2',

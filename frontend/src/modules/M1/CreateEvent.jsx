@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import {
   CalendarPlus,
@@ -48,6 +48,20 @@ function CreateEvent({
 
 });
   // Documents sélectionnés
+  // Liste fixe gérée par le rectorat (RG-02)
+  const [eventTypes, setEventTypes] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/m1/event-types/")
+      .then((response) => (response.ok ? response.json() : []))
+      .then((data) => active && setEventTypes(data))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [documents, setDocuments] = useState([]);
 
   const [message, setMessage] = useState("");
@@ -394,22 +408,11 @@ function CreateEvent({
                 Choisir un type
               </option>
 
-              <option>
-                Conférence nationale
-              </option>
-
-              <option>
-                Conférence internationale
-              </option>
-
-              <option>
-                Journée d'étude
-              </option>
-
-              <option>Workshop</option>
-              <option>Atelier</option><option>Conférence</option><option>Colloque</option><option>Congrès</option><option>Autre</option>
-
-              <option>Séminaire</option>
+              {eventTypes.map((item) => (
+                <option key={item.code} value={item.label}>
+                  {item.label} (dépôt {item.min_days} j avant)
+                </option>
+              ))}
 
             </select>
 

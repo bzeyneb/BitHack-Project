@@ -1,15 +1,40 @@
-.tb-page { padding: 16px; max-width: 1200px; margin: 0 auto; min-width: 0; }
-.tb-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.tb-tabs button { padding: 8px 16px; border: 1px solid #1f3a5f; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.tb-tabs button[aria-pressed='true'] { background: #1f3a5f; color: #fff; }
+/* Style commun : tableaux de bord, agenda, validations, attestations */
+.tb-page { max-width: 1100px; margin: 0 auto; padding: 24px 16px 40px; min-width: 0; text-align: left; color: #172b4d; }
+.tb-page h1 { margin: 0 0 6px; font-size: clamp(1.5rem, 4vw, 2rem); color: #10233f; }
+.tb-page h2 { font-size: 1.15rem; color: #334a6b; margin: 18px 0 0; }
+.tb-page h3 { margin: 0 0 8px; font-size: 1.05rem; color: #10233f; }
+.tb-page p { margin: 6px 0; line-height: 1.55; }
+.tb-lead { color: #5b6b85; }
+
+.tb-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.tb-btn, .tb-tabs button, .tb-panel button { display: inline-flex; align-items: center; justify-content: center; padding: 10px 18px; border: 1px solid #c7d5f5; border-radius: 10px; background: #fff; color: #2563eb; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.tb-btn:hover, .tb-tabs button:hover, .tb-panel button:hover { background: #edf3ff; }
+.tb-btn-primary, .tb-tabs button[aria-pressed='true'] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.tb-btn-primary:hover, .tb-tabs button[aria-pressed='true']:hover { background: #1d4ed8; }
+.tb-btn-danger { color: #b91c1c !important; border-color: #f2c4c4 !important; }
+.tb-btn-danger:hover { background: #fdeeee !important; }
+.tb-page button:disabled { opacity: 0.55; cursor: default; }
+.tb-page :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #93b4fb; outline-offset: 2px; }
+
 .tb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
-.tb-cards article, .tb-panel { border: 1px solid #d5dae1; border-radius: 10px; padding: 14px; }
-.tb-cards span { display: block; font-size: 0.85rem; opacity: 0.75; }
-.tb-cards strong { font-size: 1.25rem; overflow-wrap: anywhere; }
-.tb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.tb-panel { margin-bottom: 12px; min-width: 0; }
+.tb-cards article, .tb-panel { background: #fff; border: 1px solid #e1e7f0; border-radius: 14px; box-shadow: 0 4px 14px rgba(16, 35, 63, 0.05); }
+.tb-cards article { padding: 14px 16px; border-top: 3px solid #2563eb; }
+.tb-cards span { display: block; font-size: 0.82rem; color: #64748b; }
+.tb-cards strong { display: block; margin-top: 6px; font-size: 1.35rem; overflow-wrap: anywhere; color: #10233f; }
+.tb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.tb-panel { margin: 0 0 14px; padding: 18px; min-width: 0; }
 .tb-panel ul { list-style: none; padding: 0; margin: 0; }
-.tb-panel li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.tb-panel li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 9px 0; border-bottom: 1px solid #eef1f6; }
+.tb-panel li:last-child { border-bottom: 0; }
+.tb-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-links .tb-btn { padding: 6px 12px; font-size: 0.85rem; }
+
 .tb-scroll { overflow-x: auto; }
-.tb-scroll table { width: 100%; border-collapse: collapse; }
-.tb-scroll th, .tb-scroll td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e6ea; white-space: nowrap; }
+.tb-scroll table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.tb-scroll th, .tb-scroll td { text-align: left; padding: 10px; border-bottom: 1px solid #e8ecf3; white-space: nowrap; }
+.tb-scroll th { background: #f4f7fc; color: #475a78; font-weight: 600; }
+
+.tb-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #eef2f8; color: #475a78; font-size: 0.8rem; font-weight: 600; }
+.tb-badge-ok { background: #e3f6ea; color: #166534; }
+.tb-badge-wait { background: #fff4d6; color: #854d0e; }
+.tb-message { background: #edf3ff; border: 1px solid #c7d5f5; border-radius: 10px; padding: 12px 14px; }

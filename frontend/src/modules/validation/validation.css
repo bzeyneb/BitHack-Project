@@ -1,0 +1,11 @@
+.validation-card label, .tb-filters label { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 0; font-size: 0.88rem; font-weight: 600; color: #334a6b; min-width: 0; }
+.validation-card :is(input, textarea), .tb-filters :is(input, select) { width: 100%; box-sizing: border-box; min-width: 0; padding: 10px 12px; border: 1px solid #cfd8e6; border-radius: 10px; background: #fbfcfe; color: #172b4d; font: inherit; font-weight: 400; }
+.validation-card textarea { resize: vertical; }
+.validation-row, .tb-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 14px; }
+.tb-filters { margin: 14px 0; padding: 8px 18px 18px; }
+.validation-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.validation-meta { color: #5b6b85; font-size: 0.92rem; }
+.validation-warning { background: #fff4d6; border: 1px solid #f0c75e; border-radius: 10px; padding: 10px 12px; color: #6b4e00; }
+.validation-error { color: #b91c1c; font-weight: 600; }
+.tb-panel button.tb-btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.tb-panel button.tb-btn-primary:hover { background: #1d4ed8; }

@@ -1,6 +1,7 @@
 
 from rest_framework import serializers
 
+from . import workflow
 from .models import Event, Validation
 
 
@@ -58,11 +59,32 @@ class M1EventSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    warnings = serializers.SerializerMethodField()
+
+    circuit = serializers.SerializerMethodField()
+
+    needs_budget_code = serializers.SerializerMethodField()
+
+    def get_warnings(self, obj):
+        return workflow.warnings_for(obj)
+
+    def get_circuit(self, obj):
+        return workflow.circuit(obj)
+
+    def get_needs_budget_code(self, obj):
+        return (
+            obj.status == Event.Status.PENDING_N2
+            and workflow.next_level(obj, "N2") is None
+        )
+
     class Meta:
 
         model = Event
 
         fields = [
+            "warnings",
+            "circuit",
+            "needs_budget_code",
             "id",
             "title",
             "slug",
@@ -179,6 +201,14 @@ class N2DecisionSerializer(serializers.Serializer):
 
     allocated_resources = serializers.CharField(required=False, allow_blank=True, default="", max_length=5000)
 
+    allocated_budget = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0, required=False
+    )
+
+    budget_code = serializers.CharField(
+        max_length=100, required=False, allow_blank=True
+    )
+
     def validate(self, attrs):
 
         decision = attrs["decision"]
@@ -265,3 +295,16 @@ class N3DecisionSerializer(serializers.Serializer):
         attrs["budget_code"] = budget_code
 
         return attrs
+
+
+class N1DecisionSerializer(serializers.Serializer):
+
+    decision = serializers.ChoiceField(choices=["APPROVED", "REJECTED"])
+
+    comment = serializers.CharField(
+        max_length=5000,
+        error_messages={
+            "required": "L'avis motivé est obligatoire.",
+            "blank": "L'avis motivé est obligatoire.",
+        },
+    )

@@ -14,7 +14,7 @@ class IsEventOrganizer(BasePermission):
         return bool(
             request.user.is_authenticated
             and request.user.groups.filter(
-                name__in=["A2", "N4"]
+                name__in=["A2", "N1", "N2", "N3", "N4"]
             ).exists()
         )
 
@@ -58,4 +58,15 @@ class IsCommitteeOrganizer(IsEventOrganizer):
 
         return (
             obj.event.organizer_id == request.user.id
+        )
+
+
+class IsN1Validator(BasePermission):
+
+    message = "Cette action est réservée aux chefs de département et directeurs de laboratoire."
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user.is_authenticated
+            and request.user.groups.filter(name__in=["N1", "N4"]).exists()
         )

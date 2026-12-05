@@ -27,7 +27,8 @@ import Home from './pages/Home'
 import Login from './modules/M1/Login'
 import ActivateAccount from './modules/M1/ActivateAccount'
 import Dashboard from './modules/M1/Dashboard'
-import N2Validation from './modules/M1/N2Validation'
+import ValidationQueue from './modules/validation/ValidationQueue'
+import AgendaPage from './modules/agenda/AgendaPage'
 import N3Validation from './modules/M1/N3Validation'
 import ResearcherSpace from './modules/M1/ResearcherSpace'
 
@@ -205,6 +206,16 @@ function M1Workspace({ space }) {
             </Link>
           )}
 
+          <Link to="/agenda" className="m1-space-button">
+            Agenda
+          </Link>
+
+          {hasRole('N1', 'N4') && (
+            <Link to="/validation-n1" className="m1-space-button">
+              Validation N1
+            </Link>
+          )}
+
           <Link to="/notifications" className="m1-space-button">
             Notifications
             {unread > 0 && <span className="notif-badge">{unread}</span>}
@@ -214,7 +225,7 @@ function M1Workspace({ space }) {
             Portail public
           </Link>
 
-          {hasRole('A2', 'N4') && (
+          {hasRole('A2', 'N1', 'N2', 'N3', 'N4') && (
             <Link
               to="/organisateur"
               className="m1-space-button"
@@ -282,7 +293,6 @@ function M1Workspace({ space }) {
         <Dashboard user={user} />
       )}
 
-      {space === 'n2' && <N2Validation />}
 
       {space === 'n3' && <N3Validation />}
 
@@ -461,17 +471,8 @@ export default function App() {
           <Route
             path="/organisateur"
             element={
-              <ProtectedRoute allowedRoles={['A2', 'N4']}>
+              <ProtectedRoute allowedRoles={['A2', 'N1', 'N2', 'N3', 'N4']}>
                 <M1Workspace space="organizer" />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/validation-n2"
-            element={
-              <ProtectedRoute allowedRoles={['N2']}>
-                <M1Workspace space="n2" />
               </ProtectedRoute>
             }
           />
@@ -546,6 +547,26 @@ export default function App() {
             <Route
               path="verifier-inscription/:reference"
               element={<VerificationInscription />}
+            />
+
+            <Route path="agenda" element={<AgendaPage />} />
+
+            <Route
+              path="validation-n1"
+              element={
+                <ProtectedRoute allowedRoles={['N1', 'N4']}>
+                  <ValidationQueue level="n1" />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="validation-n2"
+              element={
+                <ProtectedRoute allowedRoles={['N2']}>
+                  <ValidationQueue level="n2" />
+                </ProtectedRoute>
+              }
             />
 
             <Route

@@ -25,10 +25,17 @@ class Event(models.Model):
         WORKSHOP = "WORKSHOP", "Atelier"
         CONGRESS = "CONGRESS", "Congrès"
         STUDY_DAY = "STUDY_DAY", "Journée d'étude"
+        INTL_COLLOQUIUM = "INTL_COLLOQUIUM", "Colloque international"
+        NAT_COLLOQUIUM = "NAT_COLLOQUIUM", "Colloque national"
+        INTL_SCHOOL = "INTL_SCHOOL", "École thématique internationale"
+        NATIONAL_SCHOOL = "NATIONAL_SCHOOL", "École thématique nationale"
+        DOCTORAL_DAY = "DOCTORAL_DAY", "Journée doctorale"
+        ROUND_TABLE = "ROUND_TABLE", "Table ronde / conférence-débat"
         OTHER = "OTHER", "Autre"
 
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Brouillon"
+        PENDING_N1 = "PENDING_N1", "En attente N1"
         PENDING_N2 = "PENDING_N2", "En attente N2"
         PENDING_N3 = "PENDING_N3", "En attente N3"
         PUBLISHED = "PUBLISHED", "Publié"
@@ -206,6 +213,7 @@ class Event(models.Model):
 class Validation(models.Model):
 
     class Level(models.TextChoices):
+        N1 = "N1", "Département / laboratoire"
         N2 = "N2", "Faculté"
         N3 = "N3", "Rectorat"
 
@@ -488,3 +496,26 @@ class ExternalInvitation(models.Model):
 
     def __str__(self):
         return f"{self.email} - {self.event.title}"
+
+
+class EventTypeRule(models.Model):
+    """RG-02 / RG-14 : liste fixe des types, geree par le rectorat."""
+
+    class Scope(models.TextChoices):
+        INTERNATIONAL = "INTERNATIONAL", "Internationale"
+        NATIONAL = "NATIONAL", "Nationale"
+        LOCAL = "LOCAL", "Locale"
+
+    code = models.CharField(
+        max_length=20, unique=True, choices=Event.EventType.choices
+    )
+    scope = models.CharField(max_length=15, choices=Scope.choices)
+    min_days = models.PositiveIntegerField()
+    reaches_rectorate = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.get_code_display()

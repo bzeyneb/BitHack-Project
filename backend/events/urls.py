@@ -1,6 +1,8 @@
 from .public_views import PublicEventViewSet
 
 from django.urls import path
+from .agenda import agenda, event_types
+from .views import N1ValidationViewSet
 from rest_framework.routers import DefaultRouter
 from .committee_views import CommitteeMemberViewSet
 from .invitation_views import CommitteeInvitationViewSet
@@ -57,7 +59,15 @@ router.register(
     ExternalInvitationViewSet,
     basename="m1-external-invitations"
 )
+router.register(
+    r"n1/events",
+    N1ValidationViewSet,
+    basename="m1-n1-events"
+)
+
 urlpatterns = [
+    path("agenda/", agenda, name="m1-agenda"),
+    path("event-types/", event_types, name="m1-event-types"),
     path("auth/csrf/", m1_csrf),
     path("auth/login/", m1_login),
     path("auth/me/", m1_me),
