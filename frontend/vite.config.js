@@ -8,4 +8,11 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  server: {
+    // Les appels /api passent par le serveur Django : meme origine, donc
+    // la session de l'organisateur et la protection CSRF fonctionnent.
+    proxy: {
+      '/api': 'http://127.0.0.1:8000',
+    },
+  },
 })

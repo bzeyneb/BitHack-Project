@@ -1,0 +1,388 @@
+/* Fond de page, seulement sur les pages qui contiennent ce composant */
+body:has(.inscription) {
+  background: #f1f5f9;
+}
+
+.inscription {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  margin: 24px auto;
+  padding: 28px 28px 24px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-top: 6px solid #14396b;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  text-align: left;
+  color: #1e293b;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  line-height: 1.5;
+}
+
+@media (max-width: 400px) {
+  .inscription {
+    padding: 20px 16px;
+  }
+}
+
+.inscription h2 {
+  margin: 0 0 20px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #14396b;
+}
+
+/* Titre de page (formulaire d'inscription) */
+.inscription .insc-surtitre {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #14396b;
+}
+
+.inscription h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #0f2c54;
+}
+
+.inscription .insc-sous {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.inscription label {
+  display: block;
+  margin: 16px 0 6px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #334155;
+}
+
+.inscription input,
+.inscription select,
+.inscription button {
+  font-family: inherit;
+}
+
+.inscription input,
+.inscription select {
+  width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 16px;
+  color: #0f172a;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.inscription input::placeholder {
+  color: #64748b;
+}
+
+.inscription input:focus,
+.inscription select:focus {
+  outline: 2px solid transparent;
+  background: #fff;
+  border-color: #14396b;
+  box-shadow: 0 0 0 3px rgba(20, 57, 107, 0.2);
+}
+
+/* Deux champs côte à côte */
+.inscription .insc-ligne {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+
+@media (max-width: 480px) {
+  .inscription .insc-ligne {
+    grid-template-columns: 1fr;
+  }
+}
+
+.inscription .tarif {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 20px 0 4px;
+  padding: 14px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #334155;
+}
+
+.inscription .tarif strong {
+  font-size: 22px;
+  color: #0f2c54;
+}
+
+/* Case de consentement */
+.inscription label.consentement {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 16px 0;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #475569;
+  cursor: pointer;
+}
+
+.inscription label.consentement input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  padding: 0;
+  accent-color: #14396b;
+  cursor: pointer;
+}
+
+/* Messages d'erreur */
+.inscription [role='alert'] {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: #fef2f2;
+  border-left: 4px solid #dc2626;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #991b1b !important;
+}
+
+.inscription button {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px;
+  background: #14396b;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  transition: background 0.15s, transform 0.05s, box-shadow 0.15s;
+}
+
+.inscription button:hover {
+  background: #0f2c54;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+}
+
+.inscription button:active {
+  transform: translateY(1px);
+}
+
+.inscription button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Bouton secondaire : blanc, contour bleu nuit */
+.inscription button.secondaire {
+  margin-top: 8px;
+  background: #fff;
+  color: #14396b;
+  border: 1px solid #14396b;
+  box-shadow: none;
+}
+
+.inscription button.secondaire:hover {
+  background: #f1f5f9;
+}
+
+/* Navigation au clavier : contour bien visible */
+.inscription button:focus-visible,
+.inscription a:focus-visible {
+  outline: 3px solid #14396b;
+  outline-offset: 2px;
+}
+
+.inscription a {
+  color: #14396b;
+  text-underline-offset: 3px;
+}
+
+.inscription .statut {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.inscription .statut.attente { background: #e2e8f0; color: #334155; }
+.inscription .statut.paye { background: #dcfce7; color: #166534; }
+.inscription .statut.echec { background: #fee2e2; color: #991b1b; }
+
+.inscription .reference {
+  margin: 12px 0;
+  padding: 8px 10px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+  color: #475569;
+  word-break: break-all;
+}
+
+.inscription a.lien-recu {
+  display: block;
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 12px;
+  min-height: 46px;
+  background: #14396b;
+  color: #fff;
+  border-radius: 10px;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+.inscription a.lien-recu:hover {
+  background: #0f2c54;
+}
+
+.inscription a.lien-recu.secondaire {
+  background: #fff;
+  color: #14396b;
+  border: 1px solid #14396b;
+  box-shadow: none;
+}
+
+.inscription a.lien-recu.secondaire:hover {
+  background: #f1f5f9;
+}
+
+/* Récapitulatif après inscription */
+.inscription .recap {
+  margin: 16px 0 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.inscription .recap div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.inscription .recap div + div {
+  border-top: 1px solid #e2e8f0;
+}
+
+.inscription .recap div > span:first-child {
+  color: #64748b;
+}
+
+/* Bloc lien en ligne */
+.inscription .insc-lien {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.inscription .insc-lien p {
+  margin: 4px 0 4px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.inscription .insc-titre-paiement {
+  margin: 24px 0 4px;
+  padding-top: 20px;
+  border-top: 1px solid #e2e8f0;
+  text-align: left;
+  font-size: 18px;
+}
+
+.inscription .insc-actions {
+  margin-top: 4px;
+}
+
+.inscription .discret {
+  margin: 12px 0 16px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.inscription .insc-pied {
+  margin: 18px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.inscription .insc-pied a {
+  font-weight: 600;
+}
+
+/* Lecteur de badge (caméra) : ne dépasse jamais de l'écran */
+.inscription #lecteur,
+.inscription #lecteur video {
+  max-width: 100%;
+}
+
+/* Liste des inscrits : le tableau défile dans la carte sur petit écran */
+.inscription table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.inscription th,
+.inscription td {
+  padding: 8px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.inscription th {
+  background: #f1f5f9;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+@media (max-width: 400px) {
+  .inscription th,
+  .inscription td {
+    padding: 8px 6px;
+    font-size: 13px;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inscription * {
+    transition: none !important;
+  }
+}
