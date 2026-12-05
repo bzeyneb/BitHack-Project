@@ -94,6 +94,11 @@ class Event(models.Model):
         max_length=10, choices=Format.choices, default=Format.ONSITE
     )
 
+    room = models.ForeignKey(
+        "events.Room", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="events"
+    )
+
     # [{"label": "RESTAURATION", "amount": "1000.00"}]
     budget_lines = models.JSONField(default=list, blank=True)
 
@@ -590,3 +595,29 @@ class CalendarPeriod(models.Model):
 
     def __str__(self):
         return f"{self.label} ({self.start_date})"
+
+
+class Room(models.Model):
+    """Salle d'une entite, ou salle proposee par le service R13 (mock)."""
+
+    class Source(models.TextChoices):
+        ENTITY = "ENTITY", "Salle de l'entité"
+        R13 = "R13", "Réservation R13"
+
+    name = models.CharField(max_length=150, unique=True)
+    source = models.CharField(
+        max_length=10, choices=Source.choices, default=Source.ENTITY
+    )
+    institution = models.ForeignKey(
+        Institution, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="rooms"
+    )
+    capacity = models.PositiveIntegerField(default=0)
+    # Reservations deja connues du mock R13 : [["debut ISO", "fin ISO"]]
+    external_bookings = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name

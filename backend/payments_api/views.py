@@ -99,7 +99,8 @@ def categories(request, event_id):
     items = public_categories(event_id)
     data = [
         {"id": c.id, "name": c.name, "label": c.get_name_display(),
-         "price": str(c.price)}
+         "price": str(c.price),
+         "online_price": None if c.online_price is None else str(c.online_price)}
         for c in items
     ]
     return JsonResponse(data, safe=False)
@@ -156,6 +157,22 @@ def register(request, event_id):
                 return JsonResponse(
                     {"error": "Les inscriptions sont closes"}, status=400
                 )
+            refused = {
+                Event.Format.ONSITE: Registration.AttendanceMode.ONLINE,
+                Event.Format.ONLINE: Registration.AttendanceMode.ONSITE,
+            }.get(event.format)
+            if mode == refused:
+                return JsonResponse(
+                    {"error": f"Manifestation {event.get_format_display().lower()} : "
+                              "ce mode de participation n'est pas propose"},
+                    status=400
+                )
+            amount = category.price
+            if (
+                mode == Registration.AttendanceMode.ONLINE
+                and category.online_price is not None
+            ):
+                amount = category.online_price
             if (
                 mode == Registration.AttendanceMode.ONSITE
                 and remaining_onsite(event_id) == 0
@@ -169,7 +186,7 @@ def register(request, event_id):
                 full_name=full_name,
                 email=email,
                 category=category,
-                amount=category.price,
+                amount=amount,
                 attendance_mode=mode,
                 consent_at=timezone.now(),
             )

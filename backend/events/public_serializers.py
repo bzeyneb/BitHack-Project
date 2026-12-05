@@ -48,4 +48,4 @@ class PublicEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Event
-        fields = ("id", "slug", "title", "event_type", "event_type_label", "institution_name", "organizer_name", "description", "objectives", "location", "start_date", "end_date", "submission_start", "submission_deadline", "review_deadline", "notification_date", "submission_instructions", "published_at", "themes", "committee", "organisation", "submission_open")
+        fields = ("id", "slug", "title", "event_type", "event_type_label", "institution_name", "organizer_name", "description", "objectives", "location", "start_date", "end_date", "submission_start", "submission_deadline", "review_deadline", "notification_date", "submission_instructions", "published_at", "themes", "committee", "organisation", "format", "submission_open")

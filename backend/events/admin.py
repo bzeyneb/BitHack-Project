@@ -10,3 +10,5 @@ from .models import OrganisationMember
 admin.site.register(OrganisationMember)
 from .models import CalendarPeriod
 admin.site.register(CalendarPeriod)
+from .models import Room
+admin.site.register(Room)

@@ -71,3 +71,44 @@ export function BudgetLines({ form, setForm }) {
     </div>
   );
 }
+
+export function RoomSelect({ form, setForm }) {
+  const [rooms, setRooms] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const query = new URLSearchParams({ entity: form.entity || "" });
+    if (form.startDate && form.endDate) {
+      query.set("start", `${form.startDate}T00:00:00+01:00`);
+      query.set("end", `${form.endDate}T23:59:59+01:00`);
+    }
+    fetch(`/api/m1/rooms/?${query}`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => active && setRooms(data))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [form.entity, form.startDate, form.endDate]);
+
+  return (
+    <>
+      <label>Salle (entité ou R13)</label>
+      <select
+        style={box}
+        value={form.room || ""}
+        onChange={(e) => {
+          const room = rooms.find((r) => String(r.id) === e.target.value);
+          setForm({ ...form, room: e.target.value, location: room ? room.name : form.location });
+        }}
+      >
+        <option value="">Autre lieu (saisi ci-dessous)</option>
+        {rooms.map((r) => (
+          <option key={r.id} value={r.id} disabled={!r.available}>
+            {r.name} · {r.capacity} places · {r.source_label}{r.available ? "" : " (occupée)"}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}

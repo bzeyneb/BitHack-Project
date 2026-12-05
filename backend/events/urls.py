@@ -2,8 +2,9 @@ from .public_views import PublicEventViewSet
 
 from django.urls import path
 from .agenda import agenda, event_types, proposal_options
-from . import organisation
+from . import organisation, rooms
 from .call import call_settings
+from .tariffs import tariffs
 from .views import N1ValidationViewSet
 from rest_framework.routers import DefaultRouter
 from .committee_views import CommitteeMemberViewSet
@@ -74,6 +75,8 @@ urlpatterns = [
     path("events/<int:event_id>/organisation/<int:member_id>/", organisation.remove, name="m1-organisation-remove"),
     path("events/<int:event_id>/payments/", organisation.payments, name="m1-payments"),
     path("proposal-options/", proposal_options, name="m1-proposal-options"),
+    path("rooms/", rooms.rooms, name="m1-rooms"),
+    path("events/<int:event_id>/tariffs/", tariffs, name="m1-tariffs"),
     path("agenda/", agenda, name="m1-agenda"),
     path("event-types/", event_types, name="m1-event-types"),
     path("auth/csrf/", m1_csrf),

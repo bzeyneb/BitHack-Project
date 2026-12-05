@@ -20,6 +20,8 @@ from .models import (
     ScientificGuest,
     ProgramSettings,
 )
+from events.models import Room
+from events.rooms import externally_booked, rooms_for
 
 
 def lock_program():
@@ -136,6 +138,32 @@ def validate_session(event, data, instance=None):
             raise ValidationError(
                 {"meeting_url": "Lien de visioconference invalide."}
             )
+
+    # RG-16 : hybride ou en ligne, chaque session a un lien visio.
+    if event.format != "ONSITE" and (mode == "ONSITE" or not meeting_url):
+        raise ValidationError({
+            "meeting_url":
+            "Manifestation hybride ou en ligne : choisissez le mode hybride "
+            "ou en ligne et indiquez le lien de visioconference."
+        })
+
+    # RG-04 : salle du referentiel de l'entite ou proposee par R13.
+    if room and Room.objects.exists():
+        allowed = rooms_for(event.institution)
+        chosen = allowed.filter(name__iexact=room).first()
+        if chosen is None:
+            raise ValidationError({
+                "room": "Salle inconnue. Salles proposees : "
+                + ", ".join(allowed.values_list("name", flat=True)) + "."
+            })
+        if externally_booked(chosen, start_at, end_at) or Event.objects.filter(
+            room=chosen, start_date__lt=end_at, end_date__gt=start_at
+        ).exclude(pk=event.pk).exclude(
+            status__in=[Event.Status.DRAFT, Event.Status.CANCELLED]
+        ).exists():
+            raise ValidationError({
+                "room": "Cette salle est deja occupee pendant cet horaire."
+            })
 
     overlaps = overlapping_sessions(start_at, end_at)
 

@@ -125,6 +125,62 @@ export default function CallSettingsPage() {
         </label>
       </div>
       {eventId && <Form key={eventId} eventId={eventId} />}
+      {eventId && <Tariffs key={`t-${eventId}`} eventId={eventId} />}
     </section>
+  )
+}
+
+function Tariff({ eventId, item, onSaved }) {
+  const [price, setPrice] = useState(item.price)
+  const [online, setOnline] = useState(item.online_price ?? '')
+  const [reason, setReason] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function save(event) {
+    event.preventDefault()
+    try {
+      await call(`events/${eventId}/tariffs/`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ category: item.id, price, online_price: online === '' ? null : online, reason }),
+      })
+      setReason('')
+      setMessage('Tarif enregistré et journalisé.')
+      onSaved?.()
+    } catch (err) {
+      setMessage(err.message)
+    }
+  }
+
+  return (
+    <form className="validation-row" onSubmit={save}>
+      <label>{item.label} : présentiel (DA)<input type="number" min="0" required value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+      <label>En ligne (DA)<input type="number" min="0" value={online} onChange={(e) => setOnline(e.target.value)} /></label>
+      <label>Motif<input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <p><button type="submit">Modifier</button> {message}</p>
+    </form>
+  )
+}
+
+function Tariffs({ eventId }) {
+  const [items, setItems] = useState([])
+
+  useEffect(() => {
+    let active = true
+    call(`events/${eventId}/tariffs/`)
+      .then((d) => active && setItems(d))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [eventId])
+
+  if (items.length === 0) return null
+
+  return (
+    <article className="tb-panel validation-card">
+      <h3>Tarifs d'inscription</h3>
+      {items.map((item) => <Tariff key={item.id} eventId={eventId} item={item} />)}
+    </article>
   )
 }

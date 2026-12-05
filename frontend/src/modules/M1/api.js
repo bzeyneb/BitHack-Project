@@ -193,6 +193,8 @@ export function formatEvent(event) {
 
     budgetLines: event.budget_lines || [],
 
+    room: event.room || "",
+
     approvedBudget: event.approved_budget == null
       ? null
       : Number(event.approved_budget),
@@ -347,6 +349,8 @@ export function prepareEventData(event) {
     })),
 
     ...(event.entity ? { entity: Number(event.entity) } : {}),
+
+    room: event.room ? Number(event.room) : null,
 
   };
 }

@@ -9,7 +9,6 @@ l'avancement. Pour repartir de zero, utiliser une base vide.
 Les fichiers du kit officiel ne sont pas dans le depot : les donnees sont
 reconstruites d'apres le cahier des charges.
 
-Non charge, faute de modele : les 6 salles.
 Le calendrier est reconstruit avec des dates usuelles.
 """
 import io
@@ -32,7 +31,7 @@ from reportlab.pdfgen import canvas
 from accounts.models import Institution, UserProfile
 from core.notifications import muted
 from events.models import (
-    CalendarPeriod, CommitteeMember, Event, OrganisationMember, Theme, Validation,
+    CalendarPeriod, CommitteeMember, Room, Event, OrganisationMember, Theme, Validation,
 )
 from events.organisation import register_volunteer
 from payments_api.models import EventATS, EventCapacity
@@ -159,6 +158,7 @@ SUBMISSIONS = [
 ARCHIVE_ACCOUNT = "depot.kit"
 
 PRICES = {"PRESENTER": 6000, "AUDITOR": 3000, "STUDENT": 1000}
+ONLINE_PRICES = {"PRESENTER": 4000, "AUDITOR": 2000, "STUDENT": 500}
 
 
 def email_for(name):
@@ -204,6 +204,7 @@ class Command(BaseCommand):
 
         self.seed_calendar()
         institutions = self.seed_institutions()
+        self.seed_rooms(institutions)
         users = self.seed_users(institutions, password)
         events = self.seed_events(institutions, users)
         conference = events["conference"]
@@ -336,6 +337,7 @@ class Command(BaseCommand):
                     "review_deadline": self.now + 30 * day,
                     "notification_date": self.now + 40 * day,
                     "review_criteria": CRITERIA,
+                    "format": Event.Format.HYBRID,
                     "submission_instructions": (
                         "Résumé de 300 mots au plus, PDF original et PDF "
                         "anonymisé (10 Mo au plus)."
@@ -361,6 +363,29 @@ class Command(BaseCommand):
                 },
             )[0]
         return events
+
+    def seed_rooms(self, institutions):
+        """Les 6 salles du kit : 4 de l'entite, 2 proposees par R13."""
+        rows = [
+            ("Amphi A", "faculty", 200), ("Amphi B", "faculty", 120),
+            ("Salle de conférences LabGED", "lab", 40),
+            ("Salle 12", "info", 30),
+            ("Auditorium central", None, 400), ("Salle R13-204", None, 60),
+        ]
+        busy = self.now.replace(month=6, day=10, hour=8, year=self.now.year + 1)
+        for name, place, capacity in rows:
+            Room.objects.get_or_create(
+                name=name,
+                defaults={
+                    "source": Room.Source.ENTITY if place else Room.Source.R13,
+                    "institution": institutions[place] if place else None,
+                    "capacity": capacity,
+                    "external_bookings": (
+                        [[busy.isoformat(), (busy + timedelta(days=2)).isoformat()]]
+                        if name == "Auditorium central" else []
+                    ),
+                },
+            )
 
     def seed_calendar(self):
         """Periodes reconstruites a partir de dates usuelles (a ajuster
@@ -429,7 +454,8 @@ class Command(BaseCommand):
     def seed_categories(self, conference):
         categories = {
             name: RegistrationCategory.objects.get_or_create(
-                event=conference, name=name, defaults={"price": price}
+                event=conference, name=name,
+                defaults={"price": price, "online_price": ONLINE_PRICES[name]}
             )[0]
             for name, price in PRICES.items()
         }

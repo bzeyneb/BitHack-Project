@@ -65,6 +65,10 @@ function Inscription() {
   }, [eventId])
 
   const categorie = categories.find((c) => String(c.id) === categorieId)
+  const prix =
+    mode === 'ONLINE' && categorie?.online_price != null
+      ? categorie.online_price
+      : categorie?.price
 
   const handleSubmit = async (e) => {
   e.preventDefault()
@@ -117,7 +121,7 @@ function Inscription() {
       <div className="inscription">
         <h2>Inscription enregistrée</h2>
         <p>
-          {nom}, catégorie {categorie.label} : {categorie.price} DA — {evenement.title}
+          {nom}, catégorie {categorie.label} : {prix} DA — {evenement.title}
         </p>
         <p><span className="statut attente">En attente de paiement</span></p>
         <p className="reference">Référence : {reference}</p>
@@ -125,7 +129,7 @@ function Inscription() {
 
         <p>
           <button type="button" onClick={payer}>
-            Payer {categorie.price} DA par carte CIB (SATIM simulée)
+            Payer {prix} DA par carte CIB (SATIM simulée)
           </button>
         </p>
       </div>
@@ -168,16 +172,16 @@ function Inscription() {
 
       <label htmlFor="mode">Participation</label>
       <select id="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-        <option value="ONSITE" disabled={places === 0}>
+        <option value="ONSITE" disabled={places === 0 || evenement.format === 'ONLINE'}>
           Présentiel{places === 0 ? ' (complet)' : ''}
         </option>
-        <option value="ONLINE">En ligne</option>
+        <option value="ONLINE" disabled={evenement.format === 'ONSITE'}>En ligne</option>
       </select>
       {places !== null && <p>Places en présentiel restantes : {places}</p>}
 
       <p className="tarif">
         {categorie
-          ? <>Tarif : <strong>{categorie.price} DA</strong></>
+          ? <>Tarif : <strong>{prix} DA</strong></>
           : 'Aucune catégorie disponible pour cette manifestation.'}
       </p>
 

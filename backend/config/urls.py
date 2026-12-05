@@ -4,12 +4,17 @@ from django.contrib import admin
 from django.urls import path, include
 
 from accounts.registration import register_external
+from events import rooms
 
 urlpatterns = [
     path("admin/", admin.site.urls),
 
     # M5 : centre de notifications
     path("api/notifications/", include("core.urls")),
+
+    # R13 : mock REST de reservation des salles
+    path("api/r13/rooms/", rooms.r13_rooms, name="r13-rooms"),
+    path("api/r13/rooms/<int:room_id>/availability/", rooms.r13_availability, name="r13-availability"),
 
     # Comptes externes
     path("api/accounts/register/", register_external, name="external-register"),

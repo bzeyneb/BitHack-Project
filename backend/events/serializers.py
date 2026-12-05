@@ -4,7 +4,8 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from . import workflow
-from .models import Event, Validation
+from .models import Event, Room, Validation
+from .rooms import occupied, rooms_for
 
 
 # ==========================================
@@ -75,6 +76,14 @@ class M1EventSerializer(serializers.ModelSerializer):
     def get_warnings(self, obj):
         return workflow.all_warnings(obj)
 
+    room = serializers.PrimaryKeyRelatedField(
+        queryset=Room.objects.all(), required=False, allow_null=True
+    )
+
+    room_name = serializers.CharField(
+        source="room.name", read_only=True, default=""
+    )
+
     entity = serializers.IntegerField(required=False, write_only=True)
 
     format_label = serializers.CharField(
@@ -113,6 +122,8 @@ class M1EventSerializer(serializers.ModelSerializer):
             "format_label",
             "budget_lines",
             "entity",
+            "room",
+            "room_name",
             "circuit",
             "needs_budget_code",
             "id",
@@ -207,6 +218,28 @@ class M1EventSerializer(serializers.ModelSerializer):
             "end_date",
             getattr(self.instance, "end_date", None)
         )
+
+        room = attrs.get("room", getattr(self.instance, "room", None))
+
+        if room and start_date and end_date and end_date >= start_date:
+            request = self.context.get("request")
+            entity = getattr(self.instance, "institution", None)
+            if entity is None and request:
+                chain = workflow.allowed_entities(request.user)
+                entity = next(
+                    (e for e in chain if e.id == attrs.get("entity")),
+                    chain[0] if chain else None,
+                )
+            if not rooms_for(entity).filter(pk=room.pk).exists():
+                raise serializers.ValidationError({
+                    "room": "Cette salle n'est pas proposée à votre entité."
+                })
+            if occupied(room, start_date, end_date, self.instance):
+                raise serializers.ValidationError({
+                    "room": "Cette salle est déjà occupée à ces dates."
+                })
+            if not attrs.get("location", getattr(self.instance, "location", "")):
+                attrs["location"] = room.name
 
         if start_date and end_date:
 

@@ -17,6 +17,7 @@ from accounts.models import UserProfile
 from django.db.models import Q
 
 from . import workflow
+from .rooms import occupied
 from .permissions import IsN1Validator
 from .serializers import N1DecisionSerializer
 from .models import Event
@@ -235,6 +236,15 @@ class M1EventViewSet(viewsets.ModelViewSet):
             )
 
         # Type de la liste fixe et delai minimal (RG-02, RG-14)
+
+        if (
+            event.room and event.start_date and event.end_date
+            and occupied(event.room, event.start_date, event.end_date, event)
+        ):
+            return Response(
+                {"room": "Cette salle est déjà occupée à ces dates."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         late = workflow.deposit_error(event)
 

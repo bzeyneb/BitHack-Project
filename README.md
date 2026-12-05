@@ -14,6 +14,7 @@ docker compose up --build
 |---|---|
 | Application | http://localhost:5173 |
 | API et admin Django | http://localhost:8000/api/ et /admin/ |
+| Documentation API (Swagger, paiement simulé compris) | http://localhost:8000/api/docs/ |
 | E-mails de test (MailHog) | http://localhost:8025 |
 
 La base est migrée et les données de démonstration sont chargées au démarrage.
@@ -108,5 +109,5 @@ Voir [docs/schema.md](docs/schema.md).
 
 ## Limites connues
 
-Non réalisés : salles de l'entité et R13, documentation OpenAPI. Le calendrier
-universitaire est reconstruit (à ajuster dans l'admin).
+Non réalisé : documentation OpenAPI sur cette branche. Le calendrier et les
+salles sont reconstruits (à ajuster dans l'admin). Mock R13 : `/api/r13/rooms/`.

@@ -41,6 +41,15 @@ class RegistrationCategory(models.Model):
         validators=[MinValueValidator(0)]
     )
 
+    # Tarif en ligne ; vide : meme tarif qu'en presentiel.
+    online_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)]
+    )
+
     description = models.TextField(
         blank=True
     )

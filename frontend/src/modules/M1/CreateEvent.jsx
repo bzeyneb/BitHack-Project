@@ -1,4 +1,4 @@
-import { BudgetLines, CalendarWarnings, FormatAndEntity } from "./ProposalFields";
+import { BudgetLines, CalendarWarnings, FormatAndEntity, RoomSelect } from "./ProposalFields";
 import { useState, useEffect } from "react";
 
 import {
@@ -48,6 +48,7 @@ function CreateEvent({
   budget: editingEvent?.budget ?? "",
   format: editingEvent?.format || "ONSITE",
   entity: "",
+  room: editingEvent?.room || "",
   budgetLines: editingEvent?.budgetLines || []
 
 });
@@ -487,6 +488,8 @@ function CreateEvent({
               </p>
 
             )}
+
+            <RoomSelect form={form} setForm={setForm} />
 
             <label>Lieu *</label>
 
