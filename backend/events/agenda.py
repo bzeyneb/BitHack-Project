@@ -1,5 +1,9 @@
 """Agenda consolide (EV-04) et liste fixe des types (RG-02)."""
+f"""Agenda consolide (EV-04) et liste fixe des types (RG-02)."""
+
+from django.utils import timezone
 from django.utils.dateparse import parse_date
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -82,17 +86,51 @@ def agenda(request):
     })
 
 
+
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def proposal_options(request):
-    """Formulaire de proposition : entites permises et avertissements RG-03."""
+    """Prévalidation RG-03 et RG-14."""
+
     start = parse_date(request.query_params.get("start", ""))
     end = parse_date(request.query_params.get("end", "")) or start
-    return Response({
+
+    event_type = request.query_params.get("type", "").strip()
+
+    result = {
         "entities": [
-            {"id": e.id, "name": e.name, "type": e.get_type_display()}
+            {
+                "id": e.id,
+                "name": e.name,
+                "type": e.get_type_display(),
+            }
             for e in workflow.allowed_entities(request.user)
         ],
-        "formats": [{"code": c, "label": l} for c, l in Event.Format.choices],
+        "formats": [
+            {"code": code, "label": label}
+            for code, label in Event.Format.choices
+        ],
         "calendar_warnings": workflow.calendar_warnings(start, end),
-    })
+        "deadline": None,
+    }
+
+    # RG-14 : délai minimal selon le type officiel
+    if event_type and start:
+        rule = EventTypeRule.objects.filter(
+            code=event_type,
+            is_active=True,
+        ).first()
+
+        if rule:
+            days = (start - timezone.localdate()).days
+
+            result["deadline"] = {
+                "min_days": rule.min_days,
+                "days_remaining": days,
+                "valid": days >= rule.min_days,
+                "days_missing": max(rule.min_days - days, 0),
+            }
+
+    return Response(result)

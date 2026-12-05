@@ -3537,3 +3537,60 @@
 .m1-history-next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 0; padding: 14px 18px; border-radius: 10px; background: #151e42; color: #ffffff; }
 .m1-history .m1-history-next span { color: #c7d2fe; }
 .m1-history .m1-history-next strong { color: #ffffff; }
+.m1-smart-validation {
+  margin: 18px 0;
+}
+
+.m1-deadline-valid,
+.m1-deadline-invalid,
+.m1-calendar-warning {
+  padding: 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+
+.m1-deadline-valid {
+  background: #ecfdf3;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+.m1-deadline-invalid {
+  background: #fff1f2;
+  border: 1px solid #fda4af;
+  color: #be123c;
+}
+
+.m1-calendar-warning {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+}
+.m1-smart-validation {
+  margin: 18px 0;
+}
+
+.m1-validation-error {
+  padding: 16px;
+  border: 1px solid #ef4444;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.m1-validation-success {
+  padding: 16px;
+  border: 1px solid #16a34a;
+  border-radius: 12px;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.m1-calendar-warning {
+  padding: 14px;
+  border: 1px solid #f0c75e;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #854d0e;
+}

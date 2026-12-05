@@ -1,4 +1,11 @@
-import { BudgetLines, CalendarWarnings, FormatAndEntity, RoomSelect } from "./ProposalFields";
+import {
+  BudgetLines,
+  CalendarWarnings,
+  FormatAndEntity,
+  RoomSelect,
+  
+} from "./ProposalFields";
+
 import { useState, useEffect } from "react";
 
 import {
@@ -32,7 +39,7 @@ function CreateEvent({
 
   title: editingEvent?.title || "",
 
-  type: editingEvent?.type || "",
+  type: editingEvent?.eventType || editingEvent?.type || "",
 
   organizer: editingEvent?.organizer || user?.full_name || "",
 
@@ -52,6 +59,14 @@ function CreateEvent({
   budgetLines: editingEvent?.budgetLines || []
 
 });
+
+  // Prévalidation dynamique RG-03 / RG-14 selon les dates et le type.
+  const proposalOptions = useProposalOptions(
+    form.startDate,
+    form.endDate,
+    form.type
+  );
+
   // Documents sélectionnés
   // Liste fixe gérée par le rectorat (RG-02)
   const [eventTypes, setEventTypes] = useState([]);
@@ -93,32 +108,45 @@ function CreateEvent({
 
   // Validation des étapes
   function isValid(currentStep = step) {
-
+    // Étape 1 : informations générales
     if (currentStep === 0) {
-
-      return (
-        form.title.trim() &&
-        form.type
-      );
+      return Boolean(form.title.trim() && form.type);
     }
 
-    if (currentStep === 1) {
+    // Étape 2 : organisation et prévalidation RG-14
+    
+if (currentStep === 1) {
+  const datesValid = Boolean(
+    form.startDate &&
+    form.endDate &&
+    form.endDate >= form.startDate
+  );
 
-      return (
+  const locationValid = Boolean(
+    form.location.trim()
+  );
 
-        form.startDate &&
-        form.endDate &&
-        form.endDate >= form.startDate &&
-        form.location.trim()
-      );
-    }
+  const deadlineValid =
+    !proposalOptions.loading &&
+    !proposalOptions.error &&
+    proposalOptions.deadline?.valid === true;
 
+  return Boolean(
+    datesValid &&
+    locationValid &&
+    deadlineValid
+  );
+}
+
+
+    // Étape 3 : objectifs, documents et budget
     if (currentStep === 2) {
-
-      return (
-        (form.objectives.trim() ||
+      return Boolean(
+        (
+          form.objectives.trim() ||
           documents.length > 0 ||
-          editingEvent?.documents?.length > 0) &&
+          editingEvent?.documents?.length > 0
+        ) &&
         form.budget !== "" &&
         Number.isFinite(Number(form.budget)) &&
         Number(form.budget) >= 0
@@ -336,7 +364,7 @@ function CreateEvent({
 
       </div>
 
-      {isEditing && editingEvent.status.startsWith("Refusé") && (
+      {isEditing && editingEvent.status?.startsWith("Refusé") && (
         <div className="m1-correction-alert">
           <h3>Dossier à corriger</h3>
           <p><strong>Statut précédent :</strong> {editingEvent.status}</p>
@@ -412,14 +440,18 @@ function CreateEvent({
               </option>
 
               {eventTypes.map((item) => (
-                <option key={item.code} value={item.label}>
-                  {item.label} (dépôt {item.min_days} j avant)
+                <option key={item.code} value={item.code}>
+                {item.label} (dépôt {item.min_days} j avant)
                 </option>
               ))}
 
             </select>
 
-            <FormatAndEntity form={form} setForm={setForm} />
+            <FormatAndEntity
+              form={form}
+              setForm={setForm}
+              options={proposalOptions}
+            />
 
           </div>
 
@@ -488,6 +520,11 @@ function CreateEvent({
             )}
 
             <RoomSelect form={form} setForm={setForm} />
+
+            <CalendarWarnings
+              form={form}
+              options={proposalOptions}
+            />
 
             <label>Lieu *</label>
 
@@ -667,8 +704,6 @@ function CreateEvent({
             )}
 
             {/* BUDGET ESTIME */}
-
-            <CalendarWarnings form={form} />
 
             <BudgetLines form={form} setForm={setForm} />
 
@@ -884,7 +919,8 @@ function CreateEvent({
             <button
               type="button"
               className="m1-create-btn"
-              onClick={submitEvent} disabled={saving}
+              onClick={submitEvent}
+      cl        disabled={saving || !isValid(0) || !isValid(1) || !isValid(2)}
             >
 
               <Send size={18} />

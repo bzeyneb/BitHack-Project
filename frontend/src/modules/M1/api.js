@@ -294,8 +294,7 @@ export function prepareEventData(event) {
 
   };
 
-  const eventType =
-    eventTypes[event.type] || event.type;
+  const eventType = eventTypes[event.type] || event.type;
 
   // Verification du type
 
