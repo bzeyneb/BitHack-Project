@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import './Inscription.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api'
@@ -153,9 +153,7 @@ function MonInscription() {
           onChange={(e) => setSaisie(e.target.value)}
         />
         <button type="submit">Retrouver mon inscription</button>
-        <p style={{ marginTop: 16 }}>
-          <Link to="/">← Retour à l'accueil</Link>
-        </p>
+      
       </form>
     )
   }
@@ -170,6 +168,9 @@ function MonInscription() {
   }
 
   const base = `${API}/payments/registrations/${data.reference}`
+  const finEvenement = data.event_end
+    ? new Date(data.event_end).toLocaleDateString('fr-FR', { dateStyle: 'long' })
+    : null
   const [classe, libelle] = data.cancelled
     ? ['echec', 'Inscription annulée']
     : STATUTS[data.payment_status] || ['attente', data.payment_status]
@@ -211,6 +212,28 @@ function MonInscription() {
           <a className="lien-recu" href={`${base}/visa-letter/`} target="_blank" rel="noreferrer">
             Lettre d'invitation pour visa (PDF)
           </a>
+          {data.certificate_available ? (
+            <a className="lien-recu" href={`${base}/certificate/`} target="_blank" rel="noreferrer">
+              Télécharger l'attestation (PDF)
+            </a>
+          ) : (
+            <>
+              <span
+                className="lien-recu"
+                aria-disabled="true"
+                style={{ background: '#e2e8f0', color: '#64748b', cursor: 'not-allowed' }}
+              >
+                Attestation (PDF)
+              </span>
+              <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0' }}>
+                {data.present
+                  ? finEvenement
+                    ? `Disponible à partir du ${finEvenement}.`
+                    : "Disponible après l'événement."
+                  : "Disponible après l'événement, pour les participants présents."}
+              </p>
+            </>
+          )}
           {data.join_url && (
             <a className="lien-recu" href={data.join_url} target="_blank" rel="noreferrer">
               Rejoindre l'événement
@@ -226,7 +249,7 @@ function MonInscription() {
       {!data.cancelled && data.payment_status !== 'PAID' && (
         <p>
           <button type="button" onClick={payer}>
-            Payer {data.amount} DA par carte CIB (SATIM simulée)
+            Payer par carte CIB
           </button>
         </p>
       )}
@@ -263,9 +286,7 @@ function MonInscription() {
           )}
         </>
       )}
-      <p style={{ marginTop: 16 }}>
-        <Link to="/">← Retour à l'accueil</Link>
-      </p>
+      
     </div>
   )
 }

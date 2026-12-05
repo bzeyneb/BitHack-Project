@@ -12,7 +12,7 @@ from registrations.models import Registration
 
 from .models import Cancellation, LodgingBooking
 from .online import join_url
-from .views import limiter
+from .views import attestation_ouverte, limiter
 
 
 def _trouver(reference, verrou=False):
@@ -26,7 +26,6 @@ def _trouver(reference, verrou=False):
 
 
 def raison_refus(reg):
-    """Motif pour lequel l'annulation est impossible, ou None."""
     if hasattr(reg, "cancellation"):
         return "Cette inscription est déjà annulée"
     if Attendance.objects.filter(registration=reg).exists():
@@ -63,7 +62,14 @@ def status(request, reference):
         "can_cancel": raison_refus(reg) is None,
         "cancel_blocked_reason": raison_refus(reg),
         "present": Attendance.objects.filter(registration=reg).exists(),
+        "event_end": reg.event.end_date.isoformat() if reg.event.end_date else None,
     }
+    donnees["certificate_available"] = (
+        paye
+        and annulation is None
+        and donnees["present"]
+        and attestation_ouverte(reg.event)
+    )
     if (
         paye
         and annulation is None
@@ -73,7 +79,7 @@ def status(request, reference):
     return JsonResponse(donnees)
 
 
-@csrf_exempt  # la reference secrete de l'inscription fait autorite, comme pour le paiement
+@csrf_exempt
 @require_POST
 @limiter("annulation", 30, 600)
 @transaction.atomic
@@ -93,12 +99,10 @@ def cancel(request, reference):
         refund_amount=reg.amount if paye else 0,
     )
 
-    # L'inscription n'est plus « payee » : badge, pointage, verification
-    # et attestation la refusent donc automatiquement.
     reg.payment_status = Registration.PaymentStatus.FAILED
     reg.save(update_fields=["payment_status", "updated_at"])
     Document.objects.filter(registration=reg).update(is_revoked=True)
-    LodgingBooking.objects.filter(registration=reg).delete()  # la place d'hebergement est liberee
+    LodgingBooking.objects.filter(registration=reg).delete()
 
     AuditLog.objects.create(
         actor=None,
@@ -128,7 +132,6 @@ def cancel(request, reference):
         name=reg.full_name,
     )
 
-    # La place libérée est proposée à la personne suivante sur la liste d'attente.
     promues = 0
     if reg.attendance_mode == Registration.AttendanceMode.ONSITE:
         from .waitlist import promote

@@ -157,7 +157,7 @@ function Inscription() {
 
         <p>
           <button type="button" onClick={payer}>
-            Payer {prix} DA par carte CIB (SATIM simulée)
+            Payer par carte CIB
           </button>
         </p>
       </div>
