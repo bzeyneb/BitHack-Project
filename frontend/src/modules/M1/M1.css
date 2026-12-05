@@ -3490,3 +3490,25 @@
     transform: none;
   }
 }
+
+/* Budget par poste */
+.m1-budget-line { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-bottom: 10px; }
+.m1-budget-add, .m1-budget-remove { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.m1-budget-add { padding: 12px 20px; border: 1.5px dashed #6366f1; background: #eef2ff; color: #4338ca; }
+.m1-budget-add:hover { border-style: solid; background: #e0e7ff; }
+.m1-budget-remove { padding: 0 16px; min-height: 46px; border: 1px solid #fecaca; background: #fff5f5; color: #b91c1c; }
+.m1-budget-remove:hover { border-color: #f87171; background: #fee2e2; }
+.m1-budget-add:focus-visible, .m1-budget-remove:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+.m1-budget-total { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 0; padding: 14px 18px; border-radius: 10px; background: #151e42; color: #ffffff; }
+.m1-budget-total strong { font-size: 1.15rem; }
+
+/* Depot de documents */
+.m1-upload-zone { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 18px; border: 2px dashed #c7d2fe; border-radius: 14px; background: #f8f9ff; color: #4338ca; text-align: center; cursor: pointer; }
+.m1-upload-zone:hover { border-color: #6366f1; background: #eef2ff; }
+.m1-upload-zone span, .m1-upload-zone small { color: #64748b; }
+.m1-documents-list { display: grid; gap: 10px; margin: 12px 0; }
+.m1-document-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff; }
+.m1-document-icon { display: flex; color: #4338ca; }
+.m1-document-info { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.m1-document-info span { font-size: 0.85rem; color: #64748b; }
+.m1-remove-document { display: inline-flex; padding: 9px; border: 1px solid #fecaca; border-radius: 9px; background: #fff5f5; color: #b91c1c; cursor: pointer; }

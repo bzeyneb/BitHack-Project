@@ -621,3 +621,25 @@ class Room(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class EventDocument(models.Model):
+    """Document scientifique joint a la proposition (stockage prive)."""
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="documents"
+    )
+    file = models.FileField(upload_to="events/documents/")
+    original_name = models.CharField(max_length=200)
+    size = models.PositiveIntegerField()
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="event_documents",
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at", "id"]
+
+    def __str__(self):
+        return self.original_name

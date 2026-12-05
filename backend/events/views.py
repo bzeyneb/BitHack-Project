@@ -219,7 +219,7 @@ class M1EventViewSet(viewsets.ModelViewSet):
             if event.end_date < event.start_date:
                 errors["end_date"] = "Date de fin invalide."
 
-        if not event.objectives.strip():
+        if not event.objectives.strip() and not event.documents.exists():
             errors["objectives"] = (
                 "Les objectifs sont obligatoires."
             )

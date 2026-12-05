@@ -68,6 +68,12 @@ function Dossier({ level, event, onDone }) {
       <p>Budget prévisionnel : {Number(event.estimated_budget).toLocaleString('fr-FR')} DA</p>
       <p>Circuit : {event.circuit.join(' → ')}</p>
       <p>{event.objectives}</p>
+      {event.documents?.length > 0 && (
+        <p>
+          Documents joints :{' '}
+          {event.documents.map((d) => <a key={d.id} href={d.url} style={{ marginRight: 12 }}>{d.name}</a>)}
+        </p>
+      )}
       {event.warnings.map((text) => <p key={text} className="validation-warning">⚠ {text}</p>)}
       {event.validations.length > 0 && (
         <ul>

@@ -125,6 +125,30 @@ export function submitEvent(id) {
 }
 
 // ==========================================
+// DOCUMENTS (envoi multipart)
+// ==========================================
+
+export async function uploadDocuments(eventId, files) {
+  for (const file of files) {
+    const body = new FormData();
+    body.append("file", file);
+
+    const response = await fetch(`${API_URL}${eventId}/documents/`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "X-CSRFToken": getCSRFToken() },
+      body,
+    });
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      const detail = Object.values(result).flat().join(" ");
+      throw new Error(`${file.name} : ${detail || `envoi refusé (${response.status})`}`);
+    }
+  }
+}
+
+// ==========================================
 // 8. CONVERTIR LES DONNEES DJANGO VERS REACT
 // ==========================================
 
@@ -207,7 +231,7 @@ export function formatEvent(event) {
       ? lastValidation?.comment || ""
       : "",
 
-    documents: [],
+    documents: event.documents || [],
 
     validations: event.validations || [],
 

@@ -8,6 +8,8 @@ import {
   updateEvent,
   submitEvent,
   prepareEventData,
+  uploadDocuments,
+  getEvent,
 } from "./api.js";
 
 import Sidebar from "./Sidebar";
@@ -160,17 +162,13 @@ useEffect(() => {
       setSaving(true);
       setError("");
 
-      if (newEvent.documents?.length > 0) {
-        throw new Error(
-          "Le stockage des documents PDF et Word n'est pas encore connecté."
-        );
-      }
-
       const data = prepareEventData(newEvent);
 
       createdEvent = await createEvent(data);
 
       refreshEvent(createdEvent);
+
+      await uploadDocuments(createdEvent.id, newEvent.documents || []);
 
       const response = await submitEvent(
         createdEvent.id
@@ -221,19 +219,15 @@ useEffect(() => {
       setSaving(true);
       setError("");
 
-      if (event.documents?.length > 0) {
-        throw new Error(
-          "Le stockage des documents n'est pas encore connecté."
-        );
-      }
-
       const data = prepareEventData(event);
 
       const saved = event.id
         ? await updateEvent(event.id, data)
         : await createEvent(data);
 
-      refreshEvent(saved);
+      await uploadDocuments(saved.id, event.documents || []);
+
+      refreshEvent(await getEvent(saved.id));
 
       setEditingEvent(null);
       setPage("events");
@@ -285,12 +279,6 @@ useEffect(() => {
       setSaving(true);
       setError("");
 
-      if (updatedEvent.documents?.length > 0) {
-        throw new Error(
-          "Le stockage des documents n'est pas encore connecté."
-        );
-      }
-
       const data = prepareEventData(updatedEvent);
 
       const updated = await updateEvent(
@@ -299,6 +287,8 @@ useEffect(() => {
       );
 
       refreshEvent(updated);
+
+      await uploadDocuments(updatedEvent.id, updatedEvent.documents || []);
 
       const response = await submitEvent(
         updatedEvent.id

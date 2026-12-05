@@ -244,14 +244,16 @@ function EventList({
 
                       <div className="m1-document-info">
 
-                        <strong>{file.name}</strong>
+                        <strong>
+                          <a href={file.url}>{file.name}</a>
+                        </strong>
 
                         <span>
                           {(file.size / 1024).toFixed(1)} Ko
                         </span>
 
                         <span>
-                          Stockage serveur à venir
+                          Cliquez sur le nom pour télécharger
                         </span>
 
                       </div>

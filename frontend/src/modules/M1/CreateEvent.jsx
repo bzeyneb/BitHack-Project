@@ -116,7 +116,9 @@ function CreateEvent({
     if (currentStep === 2) {
 
       return (
-        form.objectives.trim() &&
+        (form.objectives.trim() ||
+          documents.length > 0 ||
+          editingEvent?.documents?.length > 0) &&
         form.budget !== "" &&
         Number.isFinite(Number(form.budget)) &&
         Number(form.budget) >= 0
@@ -216,8 +218,7 @@ function CreateEvent({
   // Sauvegarder un brouillon
   async function saveDraft() {
     if (!form.title.trim() || !form.type) { setMessage("Titre et type requis pour sauvegarder."); return; }
-    if (documents.length) { setMessage("Retirez les fichiers : stockage non disponible."); return; }
-    await onSaveDraft({...form, id: editingEvent?.id});
+    await onSaveDraft({...form, id: editingEvent?.id, documents});
   }
 
   // Restaurer un brouillon
@@ -291,11 +292,8 @@ function CreateEvent({
 
       submittedAt: new Date().toISOString(),
 
-      documents: documents.map(file => ({
-        name: file.name,
-        size: file.size,
-        type: file.type
-      })),
+      // Les fichiers choisis ; ils sont envoyes apres l'enregistrement.
+      documents,
 
       refusalHistory: [
         ...(editingEvent?.refusalHistory || []),
@@ -540,7 +538,7 @@ function CreateEvent({
             {isEditing && editingEvent.documents?.length > 0 && (
               <div className="m1-objectives-info">
                 <Info size={20} />
-                <span>Les anciens fichiers ne sont pas stockés sur le serveur. Sélectionnez à nouveau les documents à conserver.</span>
+                <span>Documents déjà enregistrés : {editingEvent.documents.map(d => d.name).join(", ")}. Un fichier du même nom remplace l'ancien.</span>
               </div>
             )}
 

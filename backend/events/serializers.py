@@ -12,6 +12,12 @@ from .rooms import occupied, rooms_for
 # M1 : HISTORIQUE DES VALIDATIONS
 # ==========================================
 
+def document_row(document):
+    from .documents import row
+
+    return row(document)
+
+
 class M1ValidationSerializer(serializers.ModelSerializer):
 
     validator_name = serializers.CharField(source="validator.username", read_only=True)
@@ -103,6 +109,11 @@ class M1EventSerializer(serializers.ModelSerializer):
             })
         return lines
 
+    documents = serializers.SerializerMethodField()
+
+    def get_documents(self, obj):
+        return [document_row(d) for d in obj.documents.all()]
+
     def get_circuit(self, obj):
         return workflow.circuit(obj)
 
@@ -117,6 +128,7 @@ class M1EventSerializer(serializers.ModelSerializer):
         model = Event
 
         fields = [
+            "documents",
             "warnings",
             "format",
             "format_label",

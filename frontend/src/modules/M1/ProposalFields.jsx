@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 
 const labels = ["Transport", "Hébergement", "Restauration", "Logistique", "Communication", "Autre"];
 const box = { display: "block", width: "100%", boxSizing: "border-box", padding: "12px", borderRadius: 10, border: "1px solid #cfd8e6", marginBottom: 12, font: "inherit" };
@@ -58,16 +59,25 @@ export function BudgetLines({ form, setForm }) {
     <div style={{ margin: "12px 0" }}>
       <label>Budget prévisionnel par poste (DA)</label>
       {lines.map((line, i) => (
-        <div key={i} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <select style={{ ...box, flex: "1 1 160px", width: "auto" }} value={line.label} onChange={(e) => update(lines.map((l, j) => (j === i ? { ...l, label: e.target.value } : l)))}>
+        <div key={i} className="m1-budget-line">
+          <select style={{ ...box, flex: "1 1 160px", width: "auto", marginBottom: 0 }} value={line.label} onChange={(e) => update(lines.map((l, j) => (j === i ? { ...l, label: e.target.value } : l)))}>
             {labels.map((label) => <option key={label}>{label}</option>)}
           </select>
-          <input style={{ ...box, flex: "1 1 120px", width: "auto" }} type="number" min="0" value={line.amount} onChange={(e) => update(lines.map((l, j) => (j === i ? { ...l, amount: e.target.value } : l)))} />
-          <button type="button" onClick={() => update(lines.filter((_, j) => j !== i))}>Retirer</button>
+          <input style={{ ...box, flex: "1 1 120px", width: "auto", marginBottom: 0 }} aria-label="Montant en DA" type="number" min="0" value={line.amount} onChange={(e) => update(lines.map((l, j) => (j === i ? { ...l, amount: e.target.value } : l)))} />
+          <button type="button" className="m1-budget-remove" onClick={() => update(lines.filter((_, j) => j !== i))}>
+            <Trash2 size={17} aria-hidden="true" /> Retirer
+          </button>
         </div>
       ))}
-      <button type="button" onClick={() => update([...lines, { label: labels[lines.length % labels.length], amount: 0 }])}>+ Ajouter un poste</button>
-      {lines.length > 0 && <p><strong>Total : {Number(form.budget).toLocaleString("fr-FR")} DA</strong></p>}
+      <button type="button" className="m1-budget-add" onClick={() => update([...lines, { label: labels[lines.length % labels.length], amount: 0 }])}>
+        <Plus size={18} aria-hidden="true" /> Ajouter un poste
+      </button>
+      {lines.length > 0 && (
+        <p className="m1-budget-total">
+          <span>Total des postes</span>
+          <strong>{Number(form.budget).toLocaleString("fr-FR")} DA</strong>
+        </p>
+      )}
     </div>
   );
 }

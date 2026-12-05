@@ -5,6 +5,7 @@ from .agenda import agenda, event_types, proposal_options
 from . import organisation, rooms
 from .call import call_settings
 from .tariffs import tariffs
+from .documents import document, documents
 from .lifecycle import change, new_edition
 from payments_api.needs import needs
 from payments_api.waitlist import organizer_waitlist
@@ -84,6 +85,8 @@ urlpatterns = [
     path("events/<int:event_id>/change/", change, name="m1-change"),
     path("events/<int:event_id>/new-edition/", new_edition, name="m1-new-edition"),
     path("events/<int:event_id>/needs/", needs, name="m1-needs"),
+    path("events/<int:event_id>/documents/", documents, name="m1-documents"),
+    path("events/<int:event_id>/documents/<int:document_id>/", document, name="m1-document"),
     path("agenda/", agenda, name="m1-agenda"),
     path("event-types/", event_types, name="m1-event-types"),
     path("auth/csrf/", m1_csrf),
