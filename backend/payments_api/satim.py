@@ -41,6 +41,8 @@ def apply_notification(order, reference, status):
     if known:
         return registration, known, True
     paid = Registration.PaymentStatus.PAID
+    if hasattr(registration, "cancellation"):
+        return registration, None, True
     if registration.payment_status == paid:
         return registration, registration.payments.filter(
             status=Payment.Status.SUCCESS
@@ -106,6 +108,8 @@ def checkout(request, reference):
         return JsonResponse({"error": "Déjà payé"}, status=409)
     if registration.event.status == Event.Status.CANCELLED:
         return JsonResponse({"error": "Manifestation annulée"}, status=409)
+    if hasattr(registration, "cancellation"):
+        return JsonResponse({"error": "Inscription annulée"}, status=409)
     return JsonResponse({"payment_url": gateway_url(reference)})
 
 

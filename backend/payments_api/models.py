@@ -34,3 +34,24 @@ class EventCapacity(models.Model):
 
     def __str__(self):
         return f"{self.event} : {self.onsite_capacity} places"
+
+
+class Cancellation(models.Model):
+    """Bonus : annulation d'une inscription par le participant.
+
+    Le remboursement est simule : on enregistre le montant du, l'organisation
+    le verse hors de la plateforme.
+    """
+
+    registration = models.OneToOneField(
+        "registrations.Registration",
+        on_delete=models.CASCADE,
+        related_name="cancellation",
+    )
+    cancelled_at = models.DateTimeField(auto_now_add=True)
+    was_paid = models.BooleanField(default=False)
+    refund_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0)
+
+    def __str__(self):
+        return f"Annulation de {self.registration}"

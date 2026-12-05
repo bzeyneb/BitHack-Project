@@ -1,10 +1,11 @@
 
 from django.urls import path
-from . import online, satim, views, visa, waitlist
+from . import cancellation, online, satim, views, visa, waitlist
 
 urlpatterns = [
     # M4 : Inscriptions et paiements
-    path("registrations/<uuid:reference>/checkout/", satim.checkout, name="satim-checkout"),
+    path("registrations/<uuid:reference>/checkout/",
+         satim.checkout, name="satim-checkout"),
     path("satim/<str:token>/", satim.gateway, name="satim-gateway"),
     path("webhook/", satim.webhook, name="satim-webhook"),
     path("join/<str:token>/", online.join, name="online-join"),
@@ -17,6 +18,8 @@ urlpatterns = [
     path("registrations/<uuid:reference>/receipt/", views.receipt),
     path("registrations/<uuid:reference>/verify/", views.verify),
     path("registrations/<uuid:reference>/badge/", views.badge),
+    path("registrations/<uuid:reference>/status/", cancellation.status),
+    path("registrations/<uuid:reference>/cancel/", cancellation.cancel),
 
     # M5 : Pointage et attestations
     path("registrations/<uuid:reference>/check-in/", views.check_in),
