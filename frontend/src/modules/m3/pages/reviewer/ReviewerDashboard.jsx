@@ -405,16 +405,10 @@ export default function ReviewerDashboard({
 
   return (
     <div className="m3-app m3-reviewer">
+      {onBack && (
       <header className="m3-reviewer-nav">
         <div className="m3-container">
-          <div className="m3-reviewer-brand">
-            <span>U</span>
-
-            <div>
-              <h2>UniScience</h2>
-              <small>Espace évaluateur</small>
-            </div>
-          </div>
+          
 
           {onBack && (
             <button
@@ -427,6 +421,7 @@ export default function ReviewerDashboard({
           )}
         </div>
       </header>
+      )}
 
       <main className="m3-container m3-reviewer-main">
         <section className="m3-reviewer-hero">
@@ -621,7 +616,7 @@ export default function ReviewerDashboard({
       </main>
 
       <footer className="m3-reviewer-footer">
-        UniScience · Comité scientifique · BitHack 2.0
+        Chinguett · Comité scientifique · BitHack 2.0
       </footer>
     </div>
   )

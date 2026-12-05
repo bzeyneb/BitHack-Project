@@ -597,7 +597,7 @@ export default function AuthorDashboard({ onBack }) {
             <span>U</span>
 
             <div>
-              <h2>UniScience</h2>
+              <h2>Chinguett</h2>
               <small>Espace chercheur</small>
             </div>
           </div>
@@ -773,7 +773,7 @@ export default function AuthorDashboard({ onBack }) {
       </main>
 
       <footer className="m3-author-footer">
-        UniScience · Espace chercheur · BitHack 2.0
+        Chinguett · Espace chercheur · BitHack 2.0
       </footer>
     </div>
   )

@@ -155,7 +155,7 @@ useEffect(() => {
 
     return (
 
-        <main className="researcher-space">
+        <section className="researcher-space">
 
             <header className="researcher-hero">
 
@@ -164,7 +164,7 @@ useEffect(() => {
                 </div>
 
                 <div>
-                    <span>SCIENCEHUB — ESPACE SCIENTIFIQUE</span>
+                    <span>CHINGUETT — ESPACE SCIENTIFIQUE</span>
 
                     <h1>
                         Bienvenue, {user?.full_name || "Chercheur"}
@@ -445,6 +445,6 @@ useEffect(() => {
 
             </section>
 
-        </main>
+        </section>
     );
 }

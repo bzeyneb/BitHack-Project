@@ -124,7 +124,7 @@ export default function CallForPapers() {
             <div className="m3-cfp-logo">U</div>
 
             <div>
-              <h2>UniScience</h2>
+              <h2>Chinguett</h2>
               <span>Plateforme scientifique universitaire</span>
             </div>
           </div>
@@ -426,7 +426,7 @@ export default function CallForPapers() {
       </main>
 
       <footer className="m3-cfp-footer">
-        UniScience · Manifestations scientifiques · BitHack 2.0
+        Chinguett · Manifestations scientifiques · BitHack 2.0
       </footer>
 
     </div>

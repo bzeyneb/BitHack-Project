@@ -423,7 +423,7 @@ export default function PresidentDashboard({
             <span>U</span>
 
             <div>
-              <h2>UniScience</h2>
+              <h2>Chinguett</h2>
               <small>Espace président du comité</small>
             </div>
           </div>
@@ -846,7 +846,7 @@ export default function PresidentDashboard({
       </main>
 
       <footer className="m3-president-footer">
-        UniScience · Pilotage scientifique · BitHack 2.0
+        Chinguett · Pilotage scientifique · BitHack 2.0
       </footer>
     </div>
   )

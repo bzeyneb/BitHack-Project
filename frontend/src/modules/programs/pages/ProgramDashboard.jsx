@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import {
@@ -771,7 +771,7 @@ export default function ProgramDashboard() {
       <header className="pg-hero">
         <div>
           <span className="pg-eyebrow">
-            SCIENTIA / ORGANISATION SCIENTIFIQUE
+            CHINGUETT / ORGANISATION SCIENTIFIQUE
           </span>
 
           <h1>Planning scientifique</h1>

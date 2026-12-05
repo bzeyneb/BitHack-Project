@@ -7,7 +7,15 @@ from rest_framework.exceptions import ValidationError
 
 from .pdf_security import MAX_PDF_SIZE, MAX_PDF_PAGES
 
+EMAIL_PATTERN = re.compile(
+    r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+    re.IGNORECASE
+)
 
+ORCID_PATTERN = re.compile(
+    r"(?<!\d)\d{4}-\d{4}-\d{4}-\d{3}[\dX](?!\w)",
+    re.IGNORECASE
+)
 def calculate_sha256(uploaded_file):
     """
     Calculate the SHA-256 fingerprint of a PDF.
@@ -125,6 +133,36 @@ def extract_pdf_text(uploaded_file):
         uploaded_file.seek(0)
 
 
+
+def extract_pdf_metadata(uploaded_file):
+    """
+    Extract standard PDF metadata for identity analysis.
+    """
+
+    try:
+        uploaded_file.seek(0)
+
+        reader = PdfReader(uploaded_file)
+
+        metadata = reader.metadata or {}
+
+        values = [
+            str(value)
+            for value in metadata.values()
+            if isinstance(value, str)
+        ]
+
+        return normalize_text(" ".join(values))
+
+    except Exception as exc:
+        raise ValidationError(
+            "Impossible d'analyser les metadonnees du PDF."
+        ) from exc
+
+    finally:
+        uploaded_file.seek(0)
+
+
 def analyze_anonymity(
     *,
     original_file,
@@ -206,6 +244,97 @@ def analyze_anonymity(
                     "a été détectée dans le PDF anonyme."
                 )
             })
+
+            # V2 - Detect undeclared email addresses
+
+    declared_emails = {
+        normalize_text(author.get("email") or "")
+        for author in authors
+    }
+
+    detected_emails = {
+        normalize_text(email)
+        for email in EMAIL_PATTERN.findall(text)
+    }
+
+    undeclared_emails = (
+        detected_emails - declared_emails
+    )
+
+    if undeclared_emails:
+        findings.append({
+            "type": "UNDECLARED_EMAIL",
+            "severity": "MEDIUM",
+            "message": (
+                "Une ou plusieurs adresses e-mail "
+                "non declarees ont ete detectees."
+            )
+        })
+
+    # V2 - Detect ORCID identifiers
+
+    if ORCID_PATTERN.search(text):
+        findings.append({
+            "type": "ORCID_IDENTIFIER",
+            "severity": "MEDIUM",
+            "message": (
+                "Un identifiant au format ORCID "
+                "a ete detecte dans le PDF."
+            )
+        })
+
+    # V2 - Detect identity leaks in metadata
+
+    metadata_text = extract_pdf_metadata(
+        anonymous_file
+    )
+
+    for index, author in enumerate(authors, start=1):
+
+        full_name = author.get("full_name") or ""
+        email = author.get("email") or ""
+        institution = author.get("institution")
+
+        name_detected = (
+            len(full_name.split()) >= 2
+            and contains_identity(
+                metadata_text, full_name
+            )
+        )
+
+        email_detected = (
+            bool(email)
+            and contains_identity(
+                metadata_text, email
+            )
+        )
+
+        if name_detected or email_detected:
+            findings.append({
+                "type": "METADATA_IDENTITY",
+                "author_order": index,
+                "severity": "HIGH",
+                "message": (
+                    f"L'identite de l'auteur {index} "
+                    "a ete detectee dans les metadonnees."
+                )
+            })
+
+        if institution and contains_identity(
+            metadata_text, institution.name
+        ):
+            findings.append({
+                "type": "METADATA_AFFILIATION",
+                "author_order": index,
+                "severity": "MEDIUM",
+                "message": (
+                    f"L'affiliation de l'auteur {index} "
+                    "a ete detectee dans les metadonnees."
+                )
+            })
+
+
+
 
     # 4. Detect identical documents
 

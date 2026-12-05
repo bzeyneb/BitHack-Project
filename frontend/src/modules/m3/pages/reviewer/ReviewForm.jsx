@@ -345,7 +345,7 @@ export default function ReviewForm({
           <div className="m3-reviewer-brand">
             <span>U</span>
             <div>
-              <h2>UniScience</h2>
+              <h2>Chinguett</h2>
               <small>Évaluation scientifique</small>
             </div>
           </div>
@@ -930,7 +930,7 @@ export default function ReviewForm({
       </main>
 
       <footer className="m3-reviewer-footer">
-        UniScience · Évaluation scientifique confidentielle
+        Chinguett · Évaluation scientifique confidentielle
       </footer>
     </div>
   )
