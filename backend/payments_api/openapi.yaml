@@ -1,14 +1,16 @@
 openapi: 3.0.3
 info:
   title: API Inscriptions, paiement, badges, attestations et éditions (M4, M5 et M6)
-  version: "1.1.0"
+  version: "1.2.0"
   description: |
     API du module `payments_api` : inscription par catégorie, paiement simulé
     (passerelle SATIM/CIB/Dahabia simulée), reçu, badge, pointage ATS,
     attestation de participation, participation en ligne par lien personnel,
-    éditions (liste des participants, feuille d'émargement, livre des résumés),
-    attestations d'évaluateur, de comité d'organisation et de bénévolat, et
-    pages publiques de vérification.
+    liste d'attente, annulation avec remboursement simulé, hébergement en résidence,
+    éditions (liste des participants, feuille d'émargement, livre des résumés,
+    livre d'actes, rapport final, archive), archivage BIB et envoi ASJP (simulés),
+    attestations d'évaluateur, de comité d'organisation, de bénévolat et de communication,
+    et pages publiques de vérification.
 
     **Paiement simulé** : aucune donnée de carte n'est envoyée ni stockée.
     Le champ `outcome` de la route `pay` force un succès ou un échec.
@@ -29,6 +31,9 @@ tags:
   - name: Participation en ligne (M4)
   - name: Éditions (M6)
   - name: Attestations (M6)
+  - name: Liste d'attente et annulation (M4)
+  - name: Hébergement (M4)
+  - name: Rapport et archivage (M6)
 
 paths:
   /events/{event_id}/categories/:
@@ -92,6 +97,10 @@ paths:
                 consent:
                   type: boolean
                   description: Doit valoir `true` (consentement explicite, loi 18-07)
+                waitlist_token:
+                  type: string
+                  format: uuid
+                  description: Jeton reçu par e-mail quand une place est réservée à la personne en liste d'attente (l'e-mail doit correspondre). Jeton invalide, expiré ou déjà utilisé, réponse 410.
       responses:
         "201":
           description: Inscription créée
@@ -123,7 +132,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: Cet email est déjà inscrit à cet événement, ou capacité en présentiel atteinte
+          description: "Cet email est déjà inscrit, ou capacité en présentiel atteinte (la réponse contient alors `waitlist` valant `true` : proposer la liste d'attente)"
           content:
             application/json:
               schema:
@@ -139,7 +148,8 @@ paths:
         Simule le retour de la passerelle. Un **échec** laisse l'inscription
         « en attente de paiement » : le paiement peut être relancé, sans
         doublon d'inscription. Une inscription déjà payée est refusée (409),
-        donc un seul paiement réussi par inscription.
+        donc un seul paiement réussi par inscription. Une inscription annulée
+        ne peut plus être payée (409).
       parameters:
         - $ref: "#/components/parameters/Reference"
       requestBody:
@@ -179,7 +189,7 @@ paths:
         "404":
           $ref: "#/components/responses/RegistrationNotFound"
         "409":
-          description: Inscription déjà payée
+          description: Inscription déjà payée ou annulée
           content:
             application/json:
               schema:
@@ -778,7 +788,7 @@ paths:
     get:
       tags: [Éditions (M6)]
       summary: Liste des participants par catégorie (PDF)
-      description: Mode, statut de paiement et présence de chaque participant, groupés par catégorie.
+      description: Mode, statut de paiement et présence de chaque participant, groupés par catégorie. Les inscriptions annulées n'y figurent pas.
       security:
         - cookieAuth: []
       parameters:
@@ -876,6 +886,7 @@ paths:
       description: |
         - **Évaluateur** : membre du comité scientifique dont toutes les évaluations sont rendues.
         - **Comité d'organisation** et **bénévole** : membres déclarés par l'organisateur.
+        - **Communication** : auteur d'une communication acceptée, inscrit, ayant payé et pointé présent.
       security:
         - cookieAuth: []
       parameters:
@@ -954,7 +965,7 @@ paths:
   /attestations/{code}/verify/:
     get:
       tags: [Vérification publique (M5)]
-      summary: Vérifier une attestation d'évaluateur, de comité d'organisation ou de bénévolat
+      summary: Vérifier une attestation d'évaluateur, de comité d'organisation, de bénévolat ou de communication
       description: Route publique appelée par la page ouverte depuis le QR code.
       parameters:
         - name: code
@@ -996,6 +1007,478 @@ paths:
                   valid:
                     type: boolean
                     example: false
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /events/{event_id}/waitlist/:
+    post:
+      tags: [Liste d'attente et annulation (M4)]
+      summary: Rejoindre la liste d'attente (capacité en présentiel atteinte)
+      description: |
+        Route publique. Le consentement est obligatoire (loi 18-07). Quand une place se libère
+        (annulation ou capacité augmentée), la première personne de la file est prévenue par
+        e-mail : une place lui est réservée 48 heures, et elle compte dans la capacité.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email, category_id, consent]
+              properties:
+                full_name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                category_id:
+                  type: integer
+                consent:
+                  type: boolean
+      responses:
+        "201":
+          description: Inscrit sur la liste d'attente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  position:
+                    type: integer
+        "400":
+          description: Nom, e-mail, catégorie ou consentement invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Des places sont encore disponibles, e-mail déjà inscrit, ou déjà sur la liste
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /waitlist/{token}/:
+    get:
+      tags: [Liste d'attente et annulation (M4)]
+      summary: Informations de la place réservée (lien reçu par e-mail)
+      description: "`valid` vaut `false` si la place est expirée, déjà utilisée ou pas encore proposée."
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Place réservée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                  full_name:
+                    type: string
+                  email:
+                    type: string
+                  event:
+                    type: string
+                  event_id:
+                    type: integer
+                  category_id:
+                    type: integer
+                  category:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+        "404":
+          description: Jeton inconnu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                    example: false
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /registrations/{reference}/cancel/:
+    post:
+      tags: [Liste d'attente et annulation (M4)]
+      summary: Annuler une inscription (remboursement simulé)
+      description: |
+        Annulation refusée si la personne est déjà pointée présente, si l'événement a commencé
+        ou si l'inscription est déjà annulée. Une inscription payée donne droit à un
+        remboursement du montant payé (simulé : enregistré et annoncé par e-mail). Les documents
+        (reçu, badge) sont révoqués, la réservation d'hébergement est libérée, et la place
+        est proposée à la première personne de la liste d'attente.
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          description: Inscription annulée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cancelled:
+                    type: boolean
+                  refund_due:
+                    type: boolean
+                  refund_amount:
+                    type: string
+                    example: "1500.00"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+        "409":
+          description: Déjà annulée, déjà pointée présente, ou événement commencé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /registrations/{reference}/lodging/:
+    get:
+      tags: [Hébergement (M4)]
+      summary: Résidences disponibles et réservation de l'inscription
+      description: |
+        L'hébergement est réservé aux participants en présentiel dont le paiement est confirmé.
+        Le quota de places de chaque résidence est respecté.
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          description: État de l'hébergement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingState"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Hébergement (M4)]
+      summary: Réserver ou changer de résidence
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lodging_id]
+              properties:
+                lodging_id:
+                  type: integer
+      responses:
+        "200":
+          description: Réservation enregistrée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingState"
+        "400":
+          description: Hébergement invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Inscription non éligible (en ligne ou non payée)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+        "409":
+          description: Plus de place dans cet hébergement, ou inscription annulée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      tags: [Hébergement (M4)]
+      summary: Annuler la réservation d'hébergement
+      parameters:
+        - $ref: "#/components/parameters/Reference"
+      responses:
+        "200":
+          description: Réservation annulée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingState"
+        "404":
+          $ref: "#/components/responses/RegistrationNotFound"
+        "409":
+          description: Inscription annulée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/waitlist/:
+    get:
+      tags: [Liste d'attente et annulation (M4)]
+      summary: Places en présentiel, liste d'attente et remboursements (organisateur)
+      description: Même contrôle d'accès que les éditions. Appeler cette route propose aussi les places libres à la file d'attente (utile après une hausse de capacité).
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Situation des places
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  capacity:
+                    type: integer
+                  occupied:
+                    type: integer
+                  reserved:
+                    type: integer
+                    description: Places réservées à des personnes de la liste d'attente
+                  free:
+                    type: integer
+                  waiting:
+                    type: integer
+                  cancellations:
+                    type: integer
+                  refunds_due:
+                    type: string
+                    example: "1500.00"
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        category:
+                          type: string
+                        status:
+                          type: string
+                          enum: [WAITING, NOTIFIED, EXPIRED, CONVERTED]
+                        created_at:
+                          type: string
+                          format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/lodging.csv:
+    get:
+      tags: [Éditions (M6)]
+      summary: Hébergements réservés par résidence (CSV)
+      description: Séparateur point-virgule, UTF-8 avec BOM, cellules neutralisées contre l'injection de formules.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Fichier CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/rapport-final.pdf:
+    get:
+      tags: [Rapport et archivage (M6)]
+      summary: Rapport final (PDF)
+      description: Bilan participatif, bilan financier (budget prévisionnel comparé aux recettes réelles, remboursements) et bilan scientifique.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/archive.zip:
+    get:
+      tags: [Rapport et archivage (M6)]
+      summary: Archive de l'événement (ZIP)
+      description: Documents officiels (PDF, CSV, livre d'actes) et fiche `metadonnees.json` avec l'empreinte SHA-256 de chaque fichier.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Fichier ZIP
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/actes.pdf:
+    get:
+      tags: [Rapport et archivage (M6)]
+      summary: Livre d'actes (PDF avec sommaire)
+      description: Versions finales des communications retenues. Aucune adresse e-mail n'est publiée (loi 18-07).
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Pdf"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Événement introuvable, ou aucune communication retenue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /org/events/{event_id}/depots/:
+    get:
+      tags: [Rapport et archivage (M6)]
+      summary: Dépôts effectués (BIB et ASJP simulés)
+      description: Pose aussi le cookie CSRF `csrftoken`, à renvoyer dans l'en-tête `X-CSRFToken` pour le dépôt.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Nombre de communications retenues et dépôts effectués
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  communications:
+                    type: integer
+                  deposits:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Deposit"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Rapport et archivage (M6)]
+      summary: Déposer les actes dans BIB, puis les envoyer à l'ASJP (simulés)
+      description: |
+        Réservé à l'organisateur de l'événement, avec protection CSRF (en-tête `X-CSRFToken`).
+        Il faut au moins une communication retenue. L'envoi à l'ASJP n'est possible qu'après
+        l'archivage BIB. La route est idempotente : un dépôt déjà fait renvoie le même résultat.
+        Les références et le DOI sont fictifs.
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target:
+                  type: string
+                  enum: [BIB, ASJP]
+      responses:
+        "200":
+          description: Dépôt déjà effectué (résultat inchangé)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deposit"
+        "201":
+          description: Dépôt effectué
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deposit"
+        "400":
+          description: JSON ou cible invalide
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Réservé à l'organisateur de l'événement, ou jeton CSRF absent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Aucune communication retenue, ou archivage BIB à faire d'abord
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1079,8 +1562,8 @@ components:
           type: string
     AttestationKind:
       type: string
-      enum: [EVALUATOR, ORGANIZER, VOLUNTEER]
-      description: Évaluateur, membre du comité d'organisation, bénévole
+      enum: [EVALUATOR, ORGANIZER, VOLUNTEER, PRESENTER]
+      description: Évaluateur, membre du comité d'organisation, bénévole, communication (auteur)
     PaymentStatus:
       type: string
       enum: [PENDING, PAID, FAILED]
@@ -1140,3 +1623,66 @@ components:
           type: string
           nullable: true
           format: date-time
+        cancelled:
+          type: boolean
+          description: Vrai si l'inscription a été annulée
+        refund_amount:
+          type: string
+          nullable: true
+          description: Montant à rembourser (inscription payée puis annulée), sinon null
+    LodgingState:
+      type: object
+      properties:
+        eligible:
+          type: boolean
+        reason:
+          type: string
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              description:
+                type: string
+              places:
+                type: integer
+              available:
+                type: integer
+        booking:
+          type: object
+          nullable: true
+          properties:
+            lodging_id:
+              type: integer
+            name:
+              type: string
+    Deposit:
+      type: object
+      properties:
+        target:
+          type: string
+          enum: [BIB, ASJP]
+        label:
+          type: string
+        reference:
+          type: string
+          example: BIB-2026-0001-A1B2C3
+        doi:
+          type: string
+          nullable: true
+          description: Identifiant fictif attribué par l'ASJP (préfixe 10.99999)
+        checksum:
+          type: string
+          description: Empreinte SHA-256 de l'archive déposée
+        items:
+          type: integer
+        deposited_at:
+          type: string
+          format: date-time
+        simulated:
+          type: boolean
+          example: true
