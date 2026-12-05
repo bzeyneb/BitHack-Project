@@ -49,7 +49,6 @@ import DashboardsPage from './modules/dashboards/DashboardsPage'
 
 // Module M5 : notifications
 import NotificationsPage from './modules/notifications/NotificationsPage'
-import useUnreadCount from './modules/notifications/useUnreadCount'
 
 // Module M5
 import Pointage from './Module/M5/Pointage'
@@ -165,134 +164,23 @@ function HomePage() {
 // MODULE M1 — ESPACES PRIVÉS
 // ==========================================
 
-function M1Workspace({ space }) {
-  const {
-    user,
-    handleLogout,
-    loggingOut,
-    error,
-    hasRole,
-  } = useAuth()
 
-  const navigate = useNavigate()
-  const unread = useUnreadCount(user?.id)
 
-  async function onLogout() {
-    try {
-      await handleLogout()
-      navigate('/login', { replace: true })
-    } catch {
-      // L'erreur est affichée via AuthProvider.
-    }
-  }
 
-  return (
-    <>
-      <div className="m1-session-bar">
 
-        <div className="m1-session-user">
-          <div>
-            <strong>{user.full_name}</strong>
-            <small>{user.institution}</small>
-          </div>
-        </div>
 
-        <nav className="m1-space-switcher">
 
-          {hasRole('A2', 'N1', 'N2', 'N3', 'N4') && (
-            <Link to="/tableaux-de-bord" className="m1-space-button">
-              Tableaux de bord
-            </Link>
-          )}
 
-          <Link to="/notifications" className="m1-space-button">
-            Notifications
-            {unread > 0 && <span className="notif-badge">{unread}</span>}
-          </Link>
+function OrganizerPage() {
+  const { user } = useAuth()
 
-          <Link to="/" className="m1-space-button">
-            Portail public
-          </Link>
-
-          {hasRole('A2', 'N4') && (
-            <Link
-              to="/organisateur"
-              className="m1-space-button"
-            >
-              Organisateur
-            </Link>
-          )}
-
-          {hasRole('N2') && (
-            <Link
-              to="/validation-n2"
-              className="m1-space-button"
-            >
-              Faculté
-            </Link>
-          )}
-
-          {hasRole('N3') && (
-            <Link
-              to="/validation-n3"
-              className="m1-space-button"
-            >
-              Rectorat
-            </Link>
-          )}
-
-          {user.has_committee_access && (
-            <Link
-              to="/chercheur"
-              className="m1-space-button"
-            >
-              Espace chercheur
-            </Link>
-          )}
-
-          <Link
-            to="/auteur"
-            className="m1-space-button"
-          >
-            Mes communications
-          </Link>
-
-        </nav>
-
-        <button
-          type="button"
-          className="m1-logout"
-          onClick={onLogout}
-          disabled={loggingOut}
-        >
-          {loggingOut
-            ? 'Déconnexion...'
-            : 'Déconnexion'}
-        </button>
-
-      </div>
-
-      {error && (
-        <p role="alert" className="researcher-error">
-          {error}
-        </p>
-      )}
-
-      {space === 'organizer' && (
-        <Dashboard user={user} />
-      )}
-
-      {space === 'n2' && <N2Validation />}
-
-      {space === 'n3' && <N3Validation />}
-
-      {space === 'researcher' && (
-        <ResearcherSpace user={user} />
-      )}
-    </>
-  )
+  return <Dashboard user={user} embedded />
 }
+function ResearcherPage() {
+  const { user } = useAuth()
 
+  return <ResearcherSpace user={user} />
+}
 
 // ==========================================
 // MODULE M2 — DÉTAIL PUBLIC
@@ -458,46 +346,48 @@ export default function App() {
 
           {/* M1 — Layout original conservé */}
 
-          <Route
-            path="/organisateur"
-            element={
-              <ProtectedRoute allowedRoles={['A2', 'N4']}>
-                <M1Workspace space="organizer" />
-              </ProtectedRoute>
-            }
-          />
 
-          <Route
-            path="/validation-n2"
-            element={
-              <ProtectedRoute allowedRoles={['N2']}>
-                <M1Workspace space="n2" />
-              </ProtectedRoute>
-            }
-          />
 
-          <Route
-            path="/validation-n3"
-            element={
-              <ProtectedRoute allowedRoles={['N3']}>
-                <M1Workspace space="n3" />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/chercheur"
-            element={
-              <ProtectedRoute committeeRequired>
-                <M1Workspace space="researcher" />
-              </ProtectedRoute>
-            }
-          />
 
 
           {/* Layout commun M2 / M3 / M4 / M5 */}
 
           <Route element={<MainLayout />}>
+
+          <Route
+            path="validation-n2"
+            element={
+              <ProtectedRoute allowedRoles={['N2']}>
+                <N2Validation />
+              </ProtectedRoute>
+            }
+           />
+
+<Route
+  path="validation-n3"
+  element={
+    <ProtectedRoute allowedRoles={['N3']}>
+      <N3Validation />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="chercheur"
+  element={
+    <ProtectedRoute committeeRequired>
+      <ResearcherPage />
+    </ProtectedRoute>
+  }
+/>
+          <Route
+            path="organisateur"
+            element={
+            <ProtectedRoute allowedRoles={['A2', 'N4']}>
+            <OrganizerPage />
+            </ProtectedRoute>
+  }
+/>
 
             {/* Routes publiques */}
 

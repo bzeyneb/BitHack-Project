@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useRef } from "react";
-
+import DashboardTabs from "./DashboardTabs";
 import {
   getEvents,
   formatEvent,
@@ -21,7 +21,7 @@ import ScientificCommittee from "./ScientificCommittee";
 
 import "./M1.css";
 
-function Dashboard({ user }) {
+function Dashboard({ user, embedded = false }) {
   const [page, setPage] = useState("home");
   const [events, setEvents] = useState([]);
 
@@ -329,15 +329,37 @@ useEffect(() => {
   // INTERFACE GRAPHIQUE
 
   return (
-    <div className="m1-layout">
+  <div
+    className={
+      embedded
+        ? "m1-embedded-layout"
+        : "m1-layout"
+    }
+  >
 
+    {!embedded && (
       <Sidebar
         page={page}
         setPage={navigate}
         user={user}
       />
+    )}
 
-      <main className="m1-content">
+    <div
+      className={
+        embedded
+          ? "m1-embedded-content"
+          : "m1-content"
+      }
+    >
+
+      {embedded && (
+        <DashboardTabs
+          page={page}
+          setPage={navigate}
+          saving={saving}
+        />
+      )}
 
         {/* CHARGEMENT */}
 
@@ -467,7 +489,7 @@ useEffect(() => {
 
         {page === "notifications" && <NotificationsPage />}
 
-      </main>
+                 </div>
 
     </div>
   );

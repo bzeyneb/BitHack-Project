@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   CalendarDays,
@@ -130,7 +130,7 @@ export default function PublicProgram() {
       <header className="pg-hero">
         <div>
           <span className="pg-eyebrow">
-            SCIENTIA / PROGRAMME OFFICIEL
+            CHINGUETT / PROGRAMME OFFICIEL
           </span>
 
           <h1>{event.title}</h1>
@@ -418,7 +418,7 @@ export default function PublicProgram() {
       ))}
 
       <footer className="pg-public-footer">
-        Scientia - Programme scientifique officiel
+        Chinguett - Programme scientifique officiel
         {data.published_at && (
           <p>Publication : {formatDateTime(data.published_at)}</p>
         )}

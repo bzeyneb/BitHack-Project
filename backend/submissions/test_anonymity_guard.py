@@ -224,5 +224,100 @@ class SmartAnonymityGuardTests(SimpleTestCase):
             authors=self.authors
         )
 
+        
+
         self.assertEqual(self.original.tell(), 0)
         self.assertEqual(anonymous.tell(), 0)
+
+            # T11 - Undeclared email address
+
+    def test_undeclared_email_detected(self):
+
+        result = self.analyze(
+            "Contact: researcher@university.edu"
+        )
+
+        self.assertEqual(result["risk_level"], "MEDIUM")
+
+        self.assertIn(
+            "UNDECLARED_EMAIL",
+            [item["type"] for item in result["findings"]]
+        )
+
+    # T12 - Author email in PDF metadata
+
+    def test_author_email_in_metadata(self):
+
+        buffer = BytesIO()
+
+        pdf = canvas.Canvas(buffer)
+        pdf.setAuthor("alice@example.com")
+        pdf.drawString(50, 750, "Anonymous research")
+        pdf.showPage()
+        pdf.save()
+
+        anonymous = SimpleUploadedFile(
+            "anonymous.pdf",
+            buffer.getvalue(),
+            content_type="application/pdf"
+        )
+
+        result = analyze_anonymity(
+            original_file=self.original,
+            anonymous_file=anonymous,
+            authors=self.authors
+        )
+
+        self.assertEqual(result["risk_level"], "HIGH")
+
+        self.assertIn(
+            "METADATA_IDENTITY",
+            [item["type"] for item in result["findings"]]
+        )
+
+    # T13 - Author name in PDF metadata
+
+    def test_author_name_in_metadata(self):
+
+        buffer = BytesIO()
+
+        pdf = canvas.Canvas(buffer)
+        pdf.setAuthor("Alice Demo")
+        pdf.drawString(50, 750, "Anonymous research")
+        pdf.showPage()
+        pdf.save()
+
+        anonymous = SimpleUploadedFile(
+            "anonymous.pdf",
+            buffer.getvalue(),
+            content_type="application/pdf"
+        )
+
+        result = analyze_anonymity(
+            original_file=self.original,
+            anonymous_file=anonymous,
+            authors=self.authors
+        )
+
+        self.assertEqual(result["risk_level"], "HIGH")
+
+        self.assertIn(
+            "METADATA_IDENTITY",
+            [item["type"] for item in result["findings"]]
+        )
+
+    # T14 - ORCID identifier
+
+    def test_orcid_detected(self):
+
+        result = self.analyze(
+            "ORCID: 0000-0002-1825-0097"
+        )
+
+        self.assertEqual(result["risk_level"], "MEDIUM")
+
+        self.assertIn(
+            "ORCID_IDENTIFIER",
+            [item["type"] for item in result["findings"]]
+        )
+

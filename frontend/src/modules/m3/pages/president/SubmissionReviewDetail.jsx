@@ -424,7 +424,7 @@ export default function SubmissionReviewDetail({
             <span>U</span>
 
             <div>
-              <h2>UniScience</h2>
+              <h2>Chinguett</h2>
               <small>Dossier scientifique</small>
             </div>
           </div>
@@ -930,7 +930,7 @@ export default function SubmissionReviewDetail({
       </main>
 
       <footer className="m3-president-footer">
-        UniScience · Dossier scientifique confidentiel
+        Chinguett · Dossier scientifique confidentiel
       </footer>
     </div>
   )

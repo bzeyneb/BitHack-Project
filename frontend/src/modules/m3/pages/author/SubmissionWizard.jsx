@@ -624,7 +624,7 @@ export default function SubmissionWizard({ event, onClose }) {
 
         <header className="m3-wizard-heading">
           <span className="m3-wizard-eyebrow">
-            UNISCIENCE · ESPACE CHERCHEUR
+            CHINGUETT · ESPACE CHERCHEUR
           </span>
 
           <h1>Soumettre une communication</h1>

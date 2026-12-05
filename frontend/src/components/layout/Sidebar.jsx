@@ -1,8 +1,13 @@
+import {
+  NavLink,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom'
 
-import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import useUnreadCount from '../../modules/notifications/useUnreadCount'
 import '../../modules/notifications/notifications.css'
+import { getActiveWorkspace } from '../../auth/workspaceConfig'
 
 const publicLinks = [
   {
@@ -131,8 +136,16 @@ export default function Sidebar({
 
   const navigate = useNavigate()
   const unread = useUnreadCount(user?.id)
+  const { pathname } = useLocation()
 
-  // Espaces disponibles selon les permissions
+  // Identification de l'espace actif depuis l'URL
+
+  const activeWorkspace = getActiveWorkspace(
+    pathname,
+    user
+  )
+
+  // Liens disponibles selon les permissions
 
   const workspaceLinks = [
     {
@@ -162,7 +175,7 @@ export default function Sidebar({
     },
     {
       to: '/organisateur',
-      label: 'Organisateur',
+      label: 'Mes manifestations',
       icon: 'calendar',
       allowed: hasRole('A2', 'N4'),
     },
@@ -210,6 +223,22 @@ export default function Sidebar({
     },
   ].filter((link) => link.allowed)
 
+  // Navigation contextuelle
+
+  const sharedRoutes = [
+    '/notifications',
+    '/attestations',
+    '/tableaux-de-bord',
+  ]
+
+  const activeLinks =
+    activeWorkspace.id === 'public'
+      ? publicLinks
+      : workspaceLinks.filter((link) =>
+          activeWorkspace.routes.includes(link.to) ||
+          sharedRoutes.includes(link.to)
+        )
+
   async function onLogout() {
     try {
       await handleLogout()
@@ -234,7 +263,7 @@ export default function Sidebar({
         </div>
 
         <div>
-          <strong>Scientia</strong>
+          <strong>Chinguett</strong>
           <small>Portail scientifique</small>
         </div>
       </NavLink>
@@ -243,19 +272,28 @@ export default function Sidebar({
         className="scientia-navigation"
         aria-label="Navigation principale"
       >
+
         <NavigationGroup
-          title="Espace public"
-          links={publicLinks}
+          title={activeWorkspace.label}
+          links={activeLinks}
           onNavigate={onNavigate}
         />
 
-        {!loading && user && (
-          <NavigationGroup
-            title="Mon espace"
-            links={workspaceLinks}
-            onNavigate={onNavigate}
-          />
-        )}
+        {!loading &&
+          user &&
+          activeWorkspace.id !== 'public' && (
+            <NavigationGroup
+              title="Accès rapide"
+              links={[
+                {
+                  to: '/',
+                  label: 'Portail public',
+                  icon: 'home',
+                },
+              ]}
+              onNavigate={onNavigate}
+            />
+          )}
 
         {!loading && (
           <div className="scientia-nav-group">
@@ -319,7 +357,9 @@ export default function Sidebar({
 
         <div>
           <strong>BitHack 2.0</strong>
-          <small>Manifestations scientifiques · R6</small>
+          <small>
+            Manifestations scientifiques · R6
+          </small>
         </div>
       </div>
 

@@ -5,6 +5,7 @@ import {
 } from 'react-router-dom'
 
 import { useAuth } from '../../auth/AuthContext'
+import WorkspaceSwitcher from './WorkspaceSwitcher'
 
 const pageTitles = {
   '/': 'Portail scientifique',
@@ -16,6 +17,12 @@ const pageTitles = {
   '/evaluateur': 'Espace évaluateur',
   '/comite': 'Comité scientifique',
   '/pointage': 'Pointage des participants',
+  '/programme': 'Programme scientifique',
+ '/planning-scientifique': 'Planning scientifique',
+ '/organisateur': 'Espace organisateur',
+ '/chercheur': 'Espace chercheur',
+ '/validation-n2': 'Validation faculté',
+ '/validation-n3': 'Validation rectorat',
 }
 
 const roleLabels = {
@@ -152,7 +159,7 @@ export default function Header({
       </div>
 
       <div className="scientia-header-right">
-
+        <WorkspaceSwitcher />
         {loading ? (
           <span
             className="scientia-portal-label"

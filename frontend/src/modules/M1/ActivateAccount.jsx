@@ -88,7 +88,7 @@ export default function ActivateAccount({ token }) {
 
         <div className="activation-brand">
           <GraduationCap size={35} />
-          <h2>ScienceHub</h2>
+          <h2>Chinguett</h2>
         </div>
 
         {loading ? (

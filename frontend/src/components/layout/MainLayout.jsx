@@ -1,12 +1,28 @@
+
 import { useState, useEffect } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
+
+import { useAuth } from '../../auth/AuthContext'
+import { getActiveWorkspace } from '../../auth/workspaceConfig'
 
 import Sidebar from './Sidebar'
 import Header from './Header'
+import PublicHeader from './PublicHeader'
+
 import './Layout.css'
 
 export default function MainLayout() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+
+  const activeWorkspace = getActiveWorkspace(
+    pathname,
+    user
+  )
+
+  const isPublic = activeWorkspace?.id === 'public'
 
   const closeMenu = () => {
     setIsMenuOpen(false)
@@ -35,8 +51,42 @@ export default function MainLayout() {
     }
   }, [isMenuOpen])
 
+  const footer = (
+    <footer className="scientia-footer">
+      <span>
+        Chinguett — Portail des manifestations scientifiques
+      </span>
+
+      <span>BitHack 2.0 · R6</span>
+    </footer>
+  )
+
+  // PORTAIL PUBLIC
+
+  if (isPublic) {
+    return (
+      <div className="scientia-public-layout">
+
+        <PublicHeader />
+
+        <main
+          id="main-content"
+          className="scientia-public-content"
+        >
+          <Outlet />
+        </main>
+
+        {footer}
+
+      </div>
+    )
+  }
+
+  // ESPACES PRIVES
+
   return (
     <div className="scientia-layout">
+
       {isMenuOpen && (
         <button
           type="button"
@@ -52,6 +102,7 @@ export default function MainLayout() {
       />
 
       <div className="scientia-main">
+
         <Header
           onMenuToggle={toggleMenu}
           isMenuOpen={isMenuOpen}
@@ -64,13 +115,8 @@ export default function MainLayout() {
           <Outlet />
         </main>
 
-        <footer className="scientia-footer">
-          <span>
-            Scientia — Portail des manifestations scientifiques
-          </span>
+        {footer}
 
-          <span>BitHack 2.0 · R6</span>
-        </footer>
       </div>
     </div>
   )
