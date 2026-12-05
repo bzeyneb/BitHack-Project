@@ -35,7 +35,6 @@ def _event(request, event_id):
 
 
 def communications_retenues(event):
-    """Acceptees, non retirees, avec au moins un auteur inscrit et a jour de paiement."""
     payes = {
         e.lower() for e in Registration.objects.filter(
             event=event, payment_status=Registration.PaymentStatus.PAID
@@ -61,7 +60,6 @@ def _pct(a, b):
     return f"{100 * a / b:.0f} %" if b else "-"
 
 
-# ------------------------------------------------------------------ actes
 def actes_bytes(event, retenues):
     story = [pdfkit.table(
         ["Thème", "Communications"],
@@ -110,7 +108,6 @@ def livre_actes(request, event_id):
     return _pdf("livre-d-actes", actes_bytes(event, retenues))
 
 
-# ---------------------------------------------------------------- rapport
 def rapport_bytes(event):
     regs = list(Registration.objects.filter(event=event).select_related("category"))
     annulees = set(Cancellation.objects.filter(
@@ -181,6 +178,17 @@ def rapport_bytes(event):
             ["Couverture du budget prévisionnel", _pct(net, estime)],
         ], [350, 161]),
         Spacer(1, 6),
+    ]
+    if event.budget_lines:
+        story += [
+            P("Postes du budget prévisionnel", "h2"),
+            pdfkit.table(
+                ["Poste", "Montant prévu"],
+                [[str(l.get("label", "")), _da(l.get("amount"))] for l in event.budget_lines],
+                [350, 161]),
+            Spacer(1, 6),
+        ]
+    story += [
         P("Les dépenses réelles ne sont pas saisies dans la plateforme : la comparaison "
           "porte sur le budget prévisionnel et les recettes d'inscription.", "small"),
         Spacer(1, 18),
@@ -207,7 +215,6 @@ def rapport_final(request, event_id):
     return _pdf("rapport-final", rapport_bytes(_event(request, event_id)))
 
 
-# ---------------------------------------------------------------- archive
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def archive_zip(request, event_id):
@@ -242,7 +249,6 @@ def archive_zip(request, event_id):
     return r
 
 
-# ----------------------------------------------------------------- depots
 def _depot(d):
     return {"target": d.target, "label": d.get_target_display(), "reference": d.reference,
             "doi": d.doi, "checksum": d.checksum, "items": d.items,
@@ -252,10 +258,10 @@ def _depot(d):
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def depots(request, event_id):
-    """GET : dépôts faits. POST {target: BIB|ASJP} : déposer (BIB avant ASJP, idempotent)."""
     event = _event(request, event_id)
     if request.method == "GET":
         return Response({
+            "slug": event.slug,
             "communications": len(communications_retenues(event)),
             "deposits": [_depot(d) for d in ArchiveDeposit.objects.filter(event=event)],
         })

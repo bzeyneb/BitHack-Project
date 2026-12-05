@@ -143,6 +143,12 @@ export default function Archivage() {
 
       <h2>Documents</h2>
       <div className="tb-links">
+        {data?.slug && (
+          <>
+            <a className="tb-btn" href={`${API}/programs/public/${data.slug}/programme.pdf`}>Programme</a>
+            <a className="tb-btn" href={`${API}/programs/public/${data.slug}/resumes.pdf`}>Livre des résumés</a>
+          </>
+        )}
         <a className="tb-btn" href={`${base}/rapport-final.pdf`}>Rapport final</a>
         <a className="tb-btn" href={`${base}/livre-actes.pdf`}>Livre d&apos;actes</a>
         <a className="tb-btn" href={`${base}/archive.zip`}>Archive complète (ZIP)</a>

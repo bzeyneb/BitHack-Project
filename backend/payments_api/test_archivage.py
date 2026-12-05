@@ -33,11 +33,9 @@ class ArchivageTests(TestCase):
         self.base = f"/api/payments/events/{self.event.pk}"
 
     def vider(self):
-        """Aucune communication retenue (la demo en contient deja)."""
         Submission.objects.filter(event=self.event).update(is_withdrawn=True)
 
     def retenir(self):
-        """Une communication retenue : acceptee, non retiree, auteur inscrit et payant."""
         s = Submission.objects.filter(
             event=self.event, decision=Submission.Decision.ACCEPTED).first()
         Submission.objects.filter(pk=s.pk).update(is_withdrawn=False)
@@ -47,6 +45,8 @@ class ArchivageTests(TestCase):
             email=a.email, payment_status=Registration.PaymentStatus.PAID)
 
     def test_rapport_et_actes(self):
+        Event.objects.filter(pk=self.event.pk).update(
+            budget_lines=[{"label": "Salle", "amount": "10000"}])
         r = self.client.get(f"{self.base}/rapport-final.pdf")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.content.startswith(b"%PDF"))
