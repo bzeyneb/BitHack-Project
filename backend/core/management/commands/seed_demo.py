@@ -122,9 +122,9 @@ SUBMISSIONS = [
     ("Traitement automatique du hassaniya", 0,
      "auteur.externe", "nktt", "acceptee_inscrit"),
     ("Corpus bilingues pour l'enseignement", 2,
-     "auteur.externe", "nktt", "refusee"),
+     "Sofiane Amrani", "usthb", "refusee"),
     ("Détection d'intrusions par ensembles de modèles", 1,
-     "Sofiane Amrani", "usthb", "divergence"),
+     "auteur.externe", "nktt", "divergence"),
     ("Capteurs sobres pour l'agriculture saharienne", 3,
      "Meriem Toumi", "usthb", "acceptee_sans_inscrit"),
     ("Chiffrement léger pour objets connectés", 1,
@@ -142,6 +142,11 @@ SUBMISSIONS = [
     ("Réseaux de neurones sur microcontrôleurs", 3,
      "Lina Messaoudi", "usthb", "soumise"),
 ]
+
+# Compte technique, sans connexion possible : depositaire des communications
+# dont l'auteur n'a pas de compte. Sans lui, un compte de demonstration verrait
+# les communications d'autres personnes.
+ARCHIVE_ACCOUNT = "depot.kit"
 
 PRICES = {"PRESENTER": 6000, "AUDITOR": 3000, "STUDENT": 1000}
 
@@ -392,6 +397,7 @@ class Command(BaseCommand):
                 event=conference, title=title
             ).first()
             if existing:
+                self.repair_submitter(existing, users)
                 created.setdefault(scenario, []).append(existing)
                 continue
 
@@ -406,7 +412,7 @@ class Command(BaseCommand):
             submission = Submission(
                 event=conference,
                 theme=themes[theme],
-                submitted_by=account or users["auteur.externe"],
+                submitted_by=account or self.archive_user(),
                 title=title,
                 abstract=abstract,
                 keywords=f"{themes[theme].name}, étude",
@@ -429,6 +435,28 @@ class Command(BaseCommand):
             self.apply_scenario(submission, scenario, members, users)
             created.setdefault(scenario, []).append(submission)
         return created
+
+    def archive_user(self):
+        user, created = User.objects.get_or_create(
+            username=ARCHIVE_ACCOUNT,
+            defaults={"email": f"{ARCHIVE_ACCOUNT}@example.com"},
+        )
+        if created:
+            user.set_unusable_password()
+            user.save()
+        return user
+
+    def repair_submitter(self, submission, users):
+        """Corrige les bases chargees avec l'ancienne version du seed."""
+        owner = users["auteur.externe"]
+        principal = submission.authors.order_by("author_order").first()
+        if (
+            submission.submitted_by_id == owner.id
+            and principal
+            and principal.email.lower() != owner.email.lower()
+        ):
+            submission.submitted_by = self.archive_user()
+            submission.save(update_fields=["submitted_by", "updated_at"])
 
     def apply_scenario(self, submission, scenario, members, users):
         if scenario == "soumise":
@@ -525,7 +553,10 @@ class Command(BaseCommand):
         for scenario in ("acceptee_inscrit", "divergence", "en_evaluation"):
             for submission in submissions.get(scenario, []):
                 author = submission.authors.first()
-                people.append((author.full_name, author.email, "PRESENTER", True))
+                if all(author.email != person[1] for person in people):
+                    people.append(
+                        (author.full_name, author.email, "PRESENTER", True)
+                    )
 
         for number in range(1, 31 - len(people)):
             category = "STUDENT" if number % 2 else "AUDITOR"

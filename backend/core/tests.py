@@ -1,7 +1,7 @@
 import io
 import tempfile
 
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -22,6 +22,9 @@ from .management.commands.seed_demo import (
     CONFERENCE_SLUG,
     LOCAL_DEMO_PASSWORD,
 )
+
+
+User = get_user_model()
 
 
 def run(*args):
@@ -63,6 +66,27 @@ class SeedDemoTests(TestCase):
             SubmissionAuthor.objects.values("institution").distinct().count(), 3
         )
         self.assertEqual(ScientificGuest.objects.count(), 2)
+        self.assertEqual(
+            Registration.objects.exclude(category__name="GUEST").count(), 30
+        )
+
+    def test_external_author_only_sees_own_papers(self):
+        run("seed_demo")
+        mine = Submission.objects.filter(submitted_by__username="auteur.externe")
+        self.assertEqual(mine.count(), 3)
+        for item in mine:
+            self.assertEqual(
+                item.authors.first().email, "auteur.externe@example.com"
+            )
+
+    def test_rerun_repairs_an_older_database(self):
+        run("seed_demo")
+        owner = User.objects.get(username="auteur.externe")
+        Submission.objects.update(submitted_by=owner)
+        run("seed_demo")
+        self.assertEqual(
+            Submission.objects.filter(submitted_by=owner).count(), 3
+        )
         self.assertEqual(
             Registration.objects.exclude(category__name="GUEST").count(), 30
         )
