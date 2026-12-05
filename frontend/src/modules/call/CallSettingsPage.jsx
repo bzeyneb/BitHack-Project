@@ -127,6 +127,8 @@ export default function CallSettingsPage() {
       {eventId && <Form key={eventId} eventId={eventId} />}
       {eventId && <Tariffs key={`t-${eventId}`} eventId={eventId} />}
       {eventId && <Waitlist key={`w-${eventId}`} eventId={eventId} />}
+      {eventId && <Needs key={`n-${eventId}`} eventId={eventId} />}
+      {eventId && <Lifecycle key={`l-${eventId}`} eventId={eventId} />}
     </section>
   )
 }
@@ -241,6 +243,105 @@ function Waitlist({ eventId }) {
             {data.entries.map((e, i) => <li key={i}>{e.full_name} ({e.category}) : {e.status}</li>)}
           </ol>
         )}
+    </article>
+  )
+}
+
+function Needs({ eventId }) {
+  const [data, setData] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    call(`events/${eventId}/needs/`)
+      .then((d) => active && setData(d))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [eventId])
+
+  if (!data) return null
+
+  return (
+    <article className="tb-panel validation-card">
+      <h3>Repas et besoins des participants</h3>
+      <p>Repas à prévoir : {data.meals_confirmed} confirmés, {data.meals_pending} en attente de paiement.</p>
+      <ul>
+        {data.diets.map((d) => <li key={d.label}>{d.label} : {d.count}</li>)}
+      </ul>
+      {data.special_needs.length === 0
+        ? <p>Aucun besoin particulier signalé.</p>
+        : (
+          <ul>
+            {data.special_needs.map((n, i) => <li key={i}>{n.full_name} : {n.need}</li>)}
+          </ul>
+        )}
+    </article>
+  )
+}
+
+function Lifecycle({ eventId }) {
+  const [reason, setReason] = useState('')
+  const [newStart, setNewStart] = useState('')
+  const [editionStart, setEditionStart] = useState('')
+  const [editionEnd, setEditionEnd] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function post(path, body, success) {
+    setMessage('')
+    try {
+      const d = await call(`events/${eventId}/${path}/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify(body),
+      })
+      setMessage(success(d))
+    } catch (err) {
+      setMessage(err.message)
+    }
+  }
+
+  function postpone(event) {
+    event.preventDefault()
+    post('change', { action: 'POSTPONE', reason, start_date: new Date(newStart).toISOString() },
+      () => 'Manifestation reportée. Les participants sont prévenus.')
+  }
+
+  function cancel() {
+    if (!reason.trim()) {
+      setMessage('Indiquez le motif.')
+      return
+    }
+    if (!window.confirm('Annuler définitivement cette manifestation et prévenir les participants ?')) return
+    post('change', { action: 'CANCEL', reason },
+      () => 'Manifestation annulée. Les participants sont prévenus.')
+  }
+
+  function edition(event) {
+    event.preventDefault()
+    post('new-edition', {
+      start_date: new Date(editionStart).toISOString(),
+      end_date: new Date(editionEnd).toISOString(),
+    }, (d) => `Brouillon créé : ${d.title}. Complétez-le puis soumettez-le à validation.`)
+  }
+
+  return (
+    <article className="tb-panel validation-card">
+      <h3>Report, annulation et nouvelle édition</h3>
+      <form className="validation-row" onSubmit={postpone}>
+        <label>Motif<input required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <label>Nouvelle date de début<input type="datetime-local" required value={newStart} onChange={(e) => setNewStart(e.target.value)} /></label>
+        <p>
+          <button type="submit">Reporter</button>{' '}
+          <button type="button" onClick={cancel}>Annuler la manifestation</button>
+        </p>
+      </form>
+      <form className="validation-row" onSubmit={edition}>
+        <label>Édition suivante : début<input type="datetime-local" required value={editionStart} onChange={(e) => setEditionStart(e.target.value)} /></label>
+        <label>Fin<input type="datetime-local" required value={editionEnd} onChange={(e) => setEditionEnd(e.target.value)} /></label>
+        <p><button type="submit">Créer le brouillon</button></p>
+      </form>
+      {message && <p role="status" className="tb-message">{message}</p>}
     </article>
   )
 }

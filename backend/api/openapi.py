@@ -37,7 +37,9 @@ E, S, P, Y = "events.", "submissions.serializers.", "programs.serializers.", "Pa
 SIGNUP = fields(first_name="string", last_name="string", email="string", institution="string",
                 country="string", password="string", consent="boolean")
 REGISTER = fields(full_name="string", email="string", category_id="integer",
-                  attendance_mode_opt=["ONSITE", "ONLINE"], consent="boolean")
+                  attendance_mode_opt=["ONSITE", "ONLINE"], consent="boolean",
+                  diet_opt=["STANDARD", "VEGETARIAN", "GLUTEN_FREE", "DIABETIC"],
+                  special_needs_opt="string")
 PERIOD = ("start", "end")
 PDF = "Réponse PDF."
 
@@ -136,6 +138,9 @@ OPERATIONS = {
     "GET /api/m1/events/{event_id}/waitlist/": op("M4 Inscriptions", "Capacité et liste d'attente (organisateur)", codes=(200, 403, 404)),
     "PUT /api/m1/events/{event_id}/waitlist/": op("M4 Inscriptions", "Changer la capacité et attribuer les places", body="payments_api.waitlist.CapacitySerializer", codes=(200, 400, 403, 404)),
     "GET /api/payments/registrations/{reference}/visa-letter/": op("M6 Éditions", "Lettre d'invitation pour visa (bonus)", PUBLIC, codes=(200, 403, 404), note=PDF),
+    "POST /api/m1/events/{event_id}/change/": op("M1 Événements", "Annuler ou reporter (bonus)", body=E + "lifecycle.ChangeSerializer", codes=(200, 400, 403, 404), note="Prévient inscrits, auteurs et comités ; journalisé."),
+    "POST /api/m1/events/{event_id}/new-edition/": op("M1 Événements", "Créer l'édition suivante (bonus)", body=E + "lifecycle.EditionSerializer", codes=(201, 400, 403, 404)),
+    "GET /api/m1/events/{event_id}/needs/": op("M4 Inscriptions", "Repas et besoins des participants (bonus)", codes=(200, 403, 404)),
     "GET /api/m1/events/{event_id}/tariffs/": op("M4 Inscriptions", "Tarifs de l'organisateur"),
     "PUT /api/m1/events/{event_id}/tariffs/": op("M4 Inscriptions", "Modifier un tarif avec motif", body=E + "tariffs.TariffSerializer", codes=(200, 400, 403)),
     "POST /api/payments/registrations/{reference}/checkout/": op(Y, "Ouvrir une commande", PUBLIC, codes=(200, 404, 409), note="Renvoie `payment_url`, la page de la passerelle."),

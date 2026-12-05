@@ -22,6 +22,8 @@ function Inscription() {
   const [consentement, setConsentement] = useState(false)
   const [places, setPlaces] = useState(null)
   const [attente, setAttente] = useState('')
+  const [regime, setRegime] = useState('STANDARD')
+  const [besoins, setBesoins] = useState('')
 
   const evenement =
     evenements?.find((e) => String(e.id) === choix) ||
@@ -84,6 +86,7 @@ function Inscription() {
         category_id: Number(categorieId),
         attendance_mode: mode,
         consent: consentement,
+        ...(mode === 'ONSITE' ? { diet: regime, special_needs: besoins } : {}),
       }),
     })
     const data = await r.json()
@@ -204,6 +207,21 @@ function Inscription() {
         <option value="ONLINE" disabled={evenement.format === 'ONSITE'}>En ligne</option>
       </select>
       {places !== null && <p>Places en présentiel restantes : {places}</p>}
+
+      {mode === 'ONSITE' && (
+        <>
+          <label htmlFor="regime">Repas</label>
+          <select id="regime" value={regime} onChange={(e) => setRegime(e.target.value)}>
+            <option value="STANDARD">Standard</option>
+            <option value="VEGETARIAN">Végétarien</option>
+            <option value="GLUTEN_FREE">Sans gluten</option>
+            <option value="DIABETIC">Diabétique</option>
+          </select>
+
+          <label htmlFor="besoins">Besoins particuliers (facultatif)</label>
+          <input id="besoins" maxLength={300} value={besoins} onChange={(e) => setBesoins(e.target.value)} />
+        </>
+      )}
 
       <p className="tarif">
         {categorie

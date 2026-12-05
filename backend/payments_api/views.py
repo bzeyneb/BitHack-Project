@@ -134,6 +134,11 @@ def register(request, event_id):
     if mode not in Registration.AttendanceMode.values:
         return JsonResponse({"error": "Mode de participation invalide"}, status=400)
 
+    diet = body.get("diet") or ""
+    if diet and diet not in Registration.Diet.values:
+        return JsonResponse({"error": "Regime alimentaire invalide"}, status=400)
+    special_needs = str(body.get("special_needs") or "").strip()[:300]
+
     try:
         category = public_categories(event_id).get(id=category_id)
     except (RegistrationCategory.DoesNotExist, ValueError, TypeError):
@@ -185,6 +190,8 @@ def register(request, event_id):
                 amount=amount,
                 attendance_mode=mode,
                 consent_at=timezone.now(),
+                diet=diet,
+                special_needs=special_needs,
             )
     except IntegrityError:
         return JsonResponse({"error": "Cet email est deja inscrit"}, status=409)
@@ -237,6 +244,9 @@ def pay(request, reference):
             {"error": "Inscription introuvable"},
             status=404
         )
+
+    if reg.event.status == Event.Status.CANCELLED:
+        return JsonResponse({"error": "Manifestation annulee"}, status=409)
 
     # Prevention du double paiement
     if reg.payment_status == Registration.PaymentStatus.PAID:

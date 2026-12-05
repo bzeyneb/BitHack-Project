@@ -16,6 +16,7 @@ from django.utils.html import escape
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from events.models import Event
 from registrations.models import Payment, Registration
 
 from .online import join_url
@@ -103,6 +104,8 @@ def checkout(request, reference):
         return JsonResponse({"error": "Inscription introuvable"}, status=404)
     if registration.payment_status == Registration.PaymentStatus.PAID:
         return JsonResponse({"error": "Déjà payé"}, status=409)
+    if registration.event.status == Event.Status.CANCELLED:
+        return JsonResponse({"error": "Manifestation annulée"}, status=409)
     return JsonResponse({"payment_url": gateway_url(reference)})
 
 
@@ -132,6 +135,11 @@ def gateway(request, token):
         )
     except (signing.BadSignature, Registration.DoesNotExist, KeyError):
         return page("<h1>Commande invalide ou expirée</h1>", 404)
+    if (
+        registration.event.status == Event.Status.CANCELLED
+        and registration.payment_status != Registration.PaymentStatus.PAID
+    ):
+        return page("<h1>Manifestation annulée</h1><p>Aucun paiement n'est attendu.</p>", 409)
     summary = (
         f"<p>{escape(registration.event.title)}<br>"
         f"{escape(registration.full_name)}<br>"

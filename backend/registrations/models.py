@@ -97,6 +97,16 @@ class Registration(models.Model):
         blank=True
     )
 
+    class Diet(models.TextChoices):
+        STANDARD = "STANDARD", "Standard"
+        VEGETARIAN = "VEGETARIAN", "Végétarien"
+        GLUTEN_FREE = "GLUTEN_FREE", "Sans gluten"
+        DIABETIC = "DIABETIC", "Diabétique"
+
+    # Bonus : repas et besoins particuliers (facultatifs).
+    diet = models.CharField(max_length=12, choices=Diet.choices, blank=True)
+    special_needs = models.CharField(max_length=300, blank=True)
+
     class PaymentStatus(models.TextChoices):
         PENDING = "PENDING", "En attente"
         PAID = "PAID", "Payé"

@@ -5,6 +5,8 @@ from .agenda import agenda, event_types, proposal_options
 from . import organisation, rooms
 from .call import call_settings
 from .tariffs import tariffs
+from .lifecycle import change, new_edition
+from payments_api.needs import needs
 from payments_api.waitlist import organizer_waitlist
 from .views import N1ValidationViewSet
 from rest_framework.routers import DefaultRouter
@@ -79,6 +81,9 @@ urlpatterns = [
     path("rooms/", rooms.rooms, name="m1-rooms"),
     path("events/<int:event_id>/tariffs/", tariffs, name="m1-tariffs"),
     path("events/<int:event_id>/waitlist/", organizer_waitlist, name="m1-waitlist"),
+    path("events/<int:event_id>/change/", change, name="m1-change"),
+    path("events/<int:event_id>/new-edition/", new_edition, name="m1-new-edition"),
+    path("events/<int:event_id>/needs/", needs, name="m1-needs"),
     path("agenda/", agenda, name="m1-agenda"),
     path("event-types/", event_types, name="m1-event-types"),
     path("auth/csrf/", m1_csrf),

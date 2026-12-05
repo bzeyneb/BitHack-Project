@@ -111,6 +111,9 @@ Voir [docs/schema.md](docs/schema.md).
 
 - **Version révisée** : après « révision mineure », l'auteur redépose ses deux PDF ; les anciens fichiers sont conservés et le président décide à nouveau.
 - **Liste d'attente** : proposée quand le présentiel est complet ; l'organisateur augmente la capacité (page « Appel à communications ») et les places sont attribuées dans l'ordre, avec un e-mail.
+- **Report et annulation** : motif obligatoire et journalisé, participants et comités prévenus ; une manifestation annulée n'accepte plus d'inscription ni de paiement.
+- **Repas et besoins** : saisis à l'inscription en présentiel ; totaux pour l'organisateur et la logistique.
+- **Édition suivante** : copie en brouillon (thèmes, critères, tarifs, capacité), qui repasse par la validation.
 - **Lettre d'invitation (visa)** : PDF disponible après paiement, depuis la page de confirmation de la passerelle ; à signer par l'organisateur.
 
 ## Limites connues
